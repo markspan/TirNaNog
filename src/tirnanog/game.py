@@ -16,6 +16,8 @@ from .config import SELECT_ACTIONS, Action
 from .events import EventBus, Message, QuestCompleted
 from .input import InputMapper, InputState
 from .render.hud import Hud
+from .render import stage
+from .render.bitmapfont import CharsetFont
 from .render.renderer import WorldRenderer
 from .render.sprites import SpriteBank
 from .save import load_game, save_game
@@ -108,8 +110,15 @@ class App:
         self.clock = pygame.time.Clock()
         self.sim = Simulation(load_world(map_path), seed, combat=combat)
         self.input = InputMapper()
-        self.renderer = WorldRenderer(SpriteBank(asset_dir or Path("assets")))
-        self.hud = Hud(self.sim.bus)
+        assets = asset_dir or Path("assets")
+        bank = SpriteBank(assets)
+        # The original-style stage when both the art and the map come from
+        # the player's TAP; otherwise the perspective renderer.
+        self.renderer = (stage.StageRenderer(bank, assets)
+                         if stage.available(assets) and self.sim.world.scenery
+                         else WorldRenderer(bank))
+        charset = assets / "charset.png"   # the original font, if extracted
+        self.hud = Hud(self.sim.bus, CharsetFont(charset) if charset.exists() else None)
         self.sim.bus.publish(Message("CUCHULAINN AWAKES AT THE GATEWAY"))
 
     def run(self) -> None:

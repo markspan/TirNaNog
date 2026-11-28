@@ -89,9 +89,8 @@ then 12-byte exit records; a 0 first byte ends the list.
 * Passages are a single road of 196, 140 or 222 units (types 2, 3, 4).
 * Tir Falamh (index 17) is special-cased on entry (0x8AC2): its exit is
   rewritten to return you where you came from.
-* The Glasmarsh/An Lin doors take gfx 0x92, the Stone of Fal, which is
-  in no object list, so an action must create it (probably the trade
-  with Sgorr Brag for the halberd).
+* The Glasmarsh/An Lin doors take gfx 0x92, the Stone of Fal, an action
+  scenery item in An Lin (see "Action scenery").
 
 ## Bitmaps (confirmed)
 
@@ -108,6 +107,45 @@ chars]`; bit 7 of the height is a runtime "mirrored" flag. Pixels start at
 * An object's gfx byte is its bitmap index (daisy 0x95, key 0x8C, ...).
 * Scenery: doors 0x40/0x41, trees, stones and rocks around 0x3C-0x53,
   horizon strips 0xD1-0xD5, compass 0xC9.
+
+## The screen (confirmed against the emulator)
+
+Rows 0-63 backdrop, rows 64-127 the stage (a 34 x 64 byte offscreen buffer
+at 0xF608 built column by column by 0x6F22), panel below. One map unit
+along the road is 4 pixels; there is no perspective.
+
+* Open land (area +13 = 0): attribute rows 0-7 from the sky table at
+  0x6352 (8 bytes per true compass point), then 0x30. Bitmaps: D1 grass
+  edge at y=48, horizon D2+compass at y=24 (north D2 adds the birds D6 at
+  x=64, y=16; south draws AD at x=128 and D4 at y=32), clouds CF at y=8
+  when facing east or west. Interiors fill rows with the area's +14
+  (sky) and +15 (ground) attributes and put D1 at y=40 (+13 = 1) or 56.
+* Road (0x7107): far edge CD at stage rows 40-47, near edge CE at 56-63,
+  16 px tiles phase-locked to the map; the far edge stops 2 units short of
+  the ends. Side roads crossing ours (tolerance 4 units, so the 4-unit
+  overshoot at every corner is not a road) get wedge CA on the far edge
+  (bottom at row 48) or CC on the near edge (bottom at 64). Ends: CB.
+* Scenery strings and single scenery items (area +0, `[v][u][bitmap]
+  [flags]`, flags 0x1F area, 0x20 mirrored, 0x40 action) are visible from
+  2 units behind to 9 ahead of the hero's road. With d = distance beyond
+  the block's edge in map units, d >= 8 is not drawn, otherwise the bottom
+  row is 59 (d < 6) or 64 - 4(d - 2). A string's items run left to right
+  across 2 x `cols` units; in strings bit 7 of an item byte = mirrored.
+* Doors in strings (0x7339): exit byte 3 = side << 4 | item slot. Seen from
+  that side the slot shows door 0x40 (or slim 0x38) with the key's letter
+  (char lock - 0x8C + 0x60 from the game font) stamped at x=12 (4), y=16.
+  The first/last slot shows the side-on door (bitmap + 1) when the camera
+  looks along the block and the door is within 4 units of the road.
+* Objects on the road are drawn within 4 units; the hero is masked.
+
+## Action scenery
+
+Scenery items with flag 0x40 are not drawn as pictures; they register an
+action from the table at 0x7663 (Oracle's rock C5, Olc weed 5F, Nathair 19,
+tablet 57, waterfall 54-56, Altar C4, faces B2, and 6F/7E/7F/92 which hand
+over an object: half torc, scroll, "thing", Stone of Fal). The Stone of Fal
+(gfx 0x92) opens the Glasmarsh/An Lin doors; until 0xDF88 is decoded the
+extractor places those four as ordinary objects tagged `from_action`.
 
 ## Object records (confirmed structure, field meaning partly inferred)
 
@@ -129,6 +167,9 @@ chars]`; bit 7 of the height is a runtime "mirrored" flag. Pixels start at
 
 * Creature table and behaviour (per-area list at area +11; POKEs hint at
   0x85BA and 0x83BF for Sidhe).
+* The action routines (0xDF82.. jump table, 0x7663 list), and whether some
+  corner-layout roads in Forest of Cern, Dun Dhomnuil, An Lin and Ceardach
+  Calum are reached by a transport the extractor does not see yet.
 * The action table (drops, trades, digs, the seal) and scenery art.
 * Meaning of area bytes +15, +22, +24 and of `attr` bits beyond the above.
 

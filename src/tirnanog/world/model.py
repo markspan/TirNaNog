@@ -53,16 +53,42 @@ class Prop:
 
 @dataclass(frozen=True)
 class Region:
-    """Named rectangle; the status panel shows the one the hero is in."""
+    """Named rectangle; the status panel shows the one the hero is in.
+
+    ``style`` optionally describes the original backdrop: ``bg`` (0 open
+    land, 1 interior, 2 cave) and the Spectrum attributes ``sky`` and
+    ``ground`` used by the stage renderer.
+    """
 
     name: str
     x0: float
     y0: float
     x1: float
     y1: float
+    style: dict | None = field(default=None, compare=False, hash=False)
 
     def contains(self, p: Vec2) -> bool:
         return self.x0 <= p.x <= self.x1 and self.y0 <= p.y <= self.y1
+
+
+@dataclass
+class Scenery:
+    """Original-style scenery beside the roads (drawn by the stage renderer).
+
+    A *row* (``items`` set) is a square block centred on ``pos``, ``half``
+    units either way, showing its bitmaps left to right along whichever
+    road looks at it; ``doors`` replace item slots seen from one side.
+    A single ``bitmap`` is one picture (``flip`` mirrors it).
+    """
+
+    area: str
+    pos: Vec2
+    half: float = 0.0
+    items: tuple[int, ...] = ()
+    doors: tuple[dict, ...] = ()
+    bitmap: int | None = None
+    flip: bool = False
+    action: bool = False
 
 
 @dataclass(frozen=True)
@@ -209,6 +235,7 @@ class World:
     rules: list["Rule"] = field(default_factory=list)
     anchors: list[Anchor] = field(default_factory=list)
     banished: set[str] = field(default_factory=set)
+    scenery: list[Scenery] = field(default_factory=list)
 
     # Path network is derived; invalidate whenever doors change.
     @cached_property
@@ -219,6 +246,9 @@ class World:
 
     def invalidate_paths(self) -> None:
         self.__dict__.pop("paths", None)
+
+    def region_at(self, p: Vec2) -> Region | None:
+        return next((r for r in self.regions if r.contains(p)), None)
 
     def region_name(self, p: Vec2) -> str:
         for r in self.regions:

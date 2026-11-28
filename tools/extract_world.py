@@ -54,6 +54,9 @@ START_V, START_U = 50, 70    # the same, as half values
 UNIT = 4.0                   # half values per engine unit (one step = 8 map units)
 AREA_RAW = 256               # half values per area side
 PASSAGE_END = {2: 0x62, 3: 0x46, 4: 0x6F}   # 0xC4/0x8C/0xDE halved
+# Scenery bitmaps whose action (0xDF88, table at 0x7663) hands the hero an
+# object. Until that code is decoded they become plain objects in place.
+ACTION_OBJECTS = {0x6F: "half torc", 0x7E: "scroll", 0x7F: "thing", 0x92: "stone of fal"}
 CAVE_ROAD = (50, 50, 98)     # cave template: axis, start, end (half values)
 COMPASS = "NESW"
 DIRS = [(0, 1), (1, 0), (0, -1), (-1, 0)]   # N E S W as (dx, dy), y north
@@ -107,9 +110,15 @@ def paths(mem: Memory, a: int, area: int) -> list[tuple[int, int, int]]:
     return out
 
 
+OBJ_SLOTS = (0xEF0D, 0xEF0D + 2 * 66)   # list heads
+OBJ_RECORDS = (0xEF91, 0xF400)          # object records
+
+
 def objects(mem: Memory, slot: int) -> list[dict]:
+    if not OBJ_SLOTS[0] <= slot < OBJ_SLOTS[1]:
+        return []                        # not a list head: no objects here
     out, a, seen = [], mem.w(slot), set()
-    while a and a not in seen and len(out) < 64:
+    while OBJ_RECORDS[0] <= a < OBJ_RECORDS[1] and a not in seen and len(out) < 64:
         seen.add(a)
         v, u, gfx, attr = (mem.b(a + i) for i in range(4))
         text = mem.text(a + 6)
@@ -140,6 +149,42 @@ def exits(mem: Memory, area: dict) -> list[dict]:
                             "link": r[10] | r[11] << 8, "raw": r})
             a += 12
     return out
+
+
+def strings(mem: Memory, area: dict) -> list[dict]:
+    """Scenery strings: rows of bitmaps centred on (v, u), ``cols`` map
+    units either way, seen from any road within 8 units of their edge."""
+    out, a = [], area["strings_ptr"]
+    for _ in range(200):
+        v, u, cols, flt, count = (mem.b(a + i) for i in range(5))
+        if v == 0:
+            break
+        items = [mem.b(a + 5 + i) for i in range(count)]
+        a += 5 + count
+        n = mem.b(a)
+        exit_addrs = [a + 1 + 12 * k for k in range(n)]
+        a += 1 + 12 * n
+        if flt & 0x3F in (0, area["index"]):
+            out.append({"v": v, "u": u, "cols": cols, "items": items, "exits": exit_addrs})
+    return out
+
+
+def scenery_items(mem: Memory, area: dict) -> list[dict]:
+    """Single scenery bitmaps ``[v][u][bitmap][flags]``; flags: area in the
+    low bits, 0x20 mirrored, 0x40 an action object (drawn by its action)."""
+    out, a = [], area["items_ptr"]
+    for _ in range(200):
+        v, u, bmp, flags = (mem.b(a + i) for i in range(4))
+        if v == 0 and u == 0:
+            break
+        if flags & 0x1F in (0, area["index"]):
+            out.append({"v": v, "u": u, "bitmap": bmp, "flags": flags})
+        a += 4
+    return out
+
+
+def bitmap_width(mem: Memory, index: int) -> int:
+    return mem.b(0x9037 + 4 * (index & 0x7F)) & 0x7F
 
 
 # ------------------------------------------------------------ layout
@@ -229,24 +274,33 @@ def build(mem: Memory) -> tuple[dict, dict]:
         for axis, e1, e2 in ns:
             world["paths"].append([f(axis, edge(e1)), f(axis, edge(e2))])
 
-    def add_region(name: str, f: Frame, u0=0, v0=0, u1=255, v1=255) -> None:
+    def add_region(name: str, f: Frame, u0=0, v0=0, u1=255, v1=255, style=None) -> None:
         (x0, y0), (x1, y1) = f(u0 - 0.5, v0 - 0.5), f(u1 + 0.5, v1 + 0.5)
-        world["regions"].append({"name": name.upper(),
-                                 "rect": [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]})
+        r = {"name": name.upper(), "rect": [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]}
+        if style:
+            r["style"] = style
+        world["regions"].append(r)
 
     # Items first, so door keys can be resolved by graphic id.
     ids: Counter[str] = Counter()
     by_gfx: dict[int, list[str]] = {}
 
-    def add_items(lst: list[dict], f: Frame) -> None:
+    placed_objects: set[int] = set()
+
+    def add_items(lst: list[dict], f: Frame, snap_area: int | None = None,
+                  tags: list[str] | None = None) -> None:
         for o in lst:
+            if o["addr"] in placed_objects:
+                continue                      # a list shared by two rooms
+            placed_objects.add(o["addr"])
             base = slug(o["name"])
             ids[base] += 1
             iid = base if ids[base] == 1 else f"{base}_{ids[base]}"
-            tags = [t for bit, t in ((0x01, "weapon"), (0x40, "oracle"), (0x10, "tool"),
-                                     (0x02, "spear"), (0x04, "book")) if o["attr"] & bit]
-            item = {"id": iid, "name": o["name"].upper(), "pos": f(o["u"], o["v"]),
-                    "tags": tags + [f"gfx_{o['gfx']:02x}"], "sprite": f"gfx_{o['gfx']:02x}|{sprite_for(o['name'])}"}
+            flags = [t for bit, t in ((0x01, "weapon"), (0x40, "oracle"), (0x10, "tool"),
+                                      (0x02, "spear"), (0x04, "book")) if o["attr"] & bit]
+            pos = at(snap_area, o["u"], o["v"]) if snap_area else f(o["u"], o["v"])
+            item = {"id": iid, "name": o["name"].upper(), "pos": pos,
+                    "tags": flags + (tags or []) + [f"gfx_{o['gfx']:02x}"], "sprite": f"gfx_{o['gfx']:02x}|{sprite_for(o['name'])}"}
             if o["attr"] & 0x01:
                 item["attack"] = 3
             if o["message"]:
@@ -262,16 +316,20 @@ def build(mem: Memory) -> tuple[dict, dict]:
     # Doors. Caves and passages get generated rooms in a strip further south.
     room_row = [0]
 
-    def new_room(length_end: int, name: str) -> Frame:
+    def new_room(length_end: int, name: str, style: dict) -> Frame:
         f = Frame((room_row[0] * 80.0, -5 * AREA_RAW), 0)
         room_row[0] += 1
         world["paths"].append([f(CAVE_ROAD[1], CAVE_ROAD[0]), f(length_end, CAVE_ROAD[0])])
-        add_region(name, f, CAVE_ROAD[1] - 2, CAVE_ROAD[0] - 2, length_end + 2, CAVE_ROAD[0] + 2)
+        add_region(name, f, CAVE_ROAD[1] - 2, CAVE_ROAD[0] - 2, length_end + 2, CAVE_ROAD[0] + 2,
+                   style)
         return f
 
     all_exits = {n: exits(mem, a) for n, a in areas.items()}
-    by_addr = {e["addr"]: (n, e) for n, lst in all_exits.items() for e in lst}
-    passages_done: set[int] = set()
+    # Scenery tables are shared, so one exit record serves every area using
+    # it. A passage ends in the area named by the far record's byte 6, or
+    # (when that is 0) in the area it was entered from (0x8C87..0x8C9F).
+    by_addr = {(n, e["addr"]): e for n, lst in all_exits.items() for e in lst}
+    passages_done: set[tuple[int, int]] = set()
 
     snaps: list[float] = []
 
@@ -302,26 +360,36 @@ def build(mem: Memory) -> tuple[dict, dict]:
                 door(did, f, e, at(e["target"], e["to_u"], e["to_v"]),
                      tf.facing((e["facing"] - 1) & 3))
             elif e["type"] == 1:
-                room = new_room(CAVE_ROAD[2], f"cave in {areas[n]['name']}")
+                # Cave rooms take their colours from the exit (0x8C7B).
+                room = new_room(CAVE_ROAD[2], f"cave in {areas[n]['name']}",
+                                {"bg": 2 if e["facing"] >= 2 else 1,
+                                 "sky": e["target"], "ground": e["to_v"]})
                 door(did, f, e, room(CAVE_ROAD[1] + 1, CAVE_ROAD[0]), "N")
                 world["doors"].append({"id": did + "_out", "pos": room(CAVE_ROAD[1], CAVE_ROAD[0]),
                                        "direction": "W", "target": at(n, e["u"], e["v"]),
                                        "target_facing": f.facing(e["side"])})
                 base = CAVE_LISTS if e["only_area"] else areas[n]["objects_slot"]
                 add_items(objects(mem, base + 2 * e["to_u"]), room)
-            elif e["type"] in PASSAGE_END and e["addr"] not in passages_done:
-                other = by_addr.get(e["link"])
+            elif e["type"] in PASSAGE_END and (n, e["addr"]) not in passages_done:
+                on = mem.b(e["link"] + 6) or n
+                other = by_addr.get((on, e["link"]))
                 end = PASSAGE_END[e["type"]]
-                room = new_room(end, "passage")
+                room = new_room(end, "passage", {"bg": 2, "sky": e["target"], "ground": e["to_v"]})
                 door(did, f, e, room(CAVE_ROAD[1] + 1, CAVE_ROAD[0]), "N")
                 world["doors"].append({"id": did + "_w", "pos": room(CAVE_ROAD[1], CAVE_ROAD[0]),
                                        "direction": "W", "target": at(n, e["u"], e["v"]),
                                        "target_facing": f.facing(e["side"])})
-                passages_done.add(e["addr"])
+                passages_done.add((n, e["addr"]))
+                # Objects lying in the passage: list chosen by the exit you
+                # enter through, like a cave's (0x8C50).
+                for rec, area_n in ((e, n),) + (((other, on),) if other else ()):
+                    base = CAVE_LISTS if rec["only_area"] else areas[area_n]["objects_slot"]
+                    add_items([o for o in objects(mem, base + 2 * rec["to_u"])
+                               if o["addr"] not in placed_objects], room)
                 if other:
-                    on, oe = other
+                    oe = other
                     of = frames[on]
-                    passages_done.add(oe["addr"])
+                    passages_done.add((on, oe["addr"]))
                     odid = f"{slug(areas[on]['name'])}_{oe['addr']:04x}"
                     door(odid, of, oe, room(end - 1, CAVE_ROAD[0]), "N")
                     world["doors"].append({"id": odid + "_e", "pos": room(end, CAVE_ROAD[0]),
@@ -331,6 +399,46 @@ def build(mem: Memory) -> tuple[dict, dict]:
                     report["notes"].append(f"passage {did} links to unknown record {e['link']:04x}")
             elif e["type"] not in PASSAGE_END:
                 report["notes"].append(f"exit {did} type {e['type']} target {e['target']} skipped")
+
+    world["scenery"] = []
+
+    def add_scenery(n: int) -> None:
+        """Scenery strings with their door slots, and single bitmaps."""
+        f, name = frames[n], areas[n]["name"].upper()
+        for st in strings(mem, areas[n]):
+            odd = (st["cols"] & 1) / 2
+            doors = []
+            for addr in st["exits"]:
+                e = by_addr.get((n, addr))
+                if e is None:
+                    continue
+                doors.append({"item": e["raw"][3] & 0x0F, "facing": f.facing(e["side"]),
+                              "at": f(e["u"], e["v"]),
+                              "bitmap": e["gfx"], "door": f"{slug(areas[n]['name'])}_{addr:04x}",
+                              "lock": e["lock"], "hidden": bool(e["flags"] & 0x80)})
+            world["scenery"].append({"area": name, "pos": f(st["u"] + odd, st["v"] + odd),
+                                     "half": st["cols"] / (2 * UNIT),
+                                     "items": st["items"], "doors": doors})
+        for it in scenery_items(mem, areas[n]):
+            odd = (bitmap_width(mem, it["bitmap"]) & 1) / 2
+            if it["flags"] & 0x40 and it["bitmap"] in ACTION_OBJECTS:
+                add_items([{"addr": -it["v"] << 8 | it["u"], "v": it["v"], "u": it["u"],
+                            "gfx": it["bitmap"], "attr": 0, "message": "",
+                            "name": ACTION_OBJECTS[it["bitmap"]]}],
+                          f, snap_area=n, tags=["from_action"])
+            world["scenery"].append({"area": name, "pos": f(it["u"] + odd, it["v"] + odd),
+                                     "bitmap": it["bitmap"], "flip": bool(it["flags"] & 0x20),
+                                     "action": bool(it["flags"] & 0x40)})
+
+    for n, a in areas.items():
+        add_region(a["name"], frames[n], style={"bg": mem.b(AREA_TABLE + AREA_SIZE * (n - 1) + 13),
+                                                "sky": mem.b(AREA_TABLE + AREA_SIZE * (n - 1) + 14),
+                                                "ground": mem.b(AREA_TABLE + AREA_SIZE * (n - 1) + 15)})
+        add_scenery(n)
+        report["areas"].append({"index": n, "name": a["name"], "rot": a["rot"],
+                                "grid": grid.get(n), "exits": a["exits"],
+                                "roads": len(a["ew"]) + len(a["ns"]),
+                                "doors": len(all_exits[n])})
 
     # Keys: the lock byte is the gfx id of the object that opens the door.
     placed = {i["id"] for i in world["items"]}
@@ -343,13 +451,6 @@ def build(mem: Memory) -> tuple[dict, dict]:
             d["key"] = keys[0]
         else:
             report["unresolved_locks"].append({"door": d["id"], "lock_gfx": g})
-
-    for n, a in areas.items():
-        add_region(a["name"], frames[n])
-        report["areas"].append({"index": n, "name": a["name"], "rot": a["rot"],
-                                "grid": grid.get(n), "exits": a["exits"],
-                                "roads": len(a["ew"]) + len(a["ns"]),
-                                "doors": len(all_exits[n])})
 
     start = frames[START_AREA](START_U, START_V)
     world["gateway"] = {"pos": start, "facing": "N"}

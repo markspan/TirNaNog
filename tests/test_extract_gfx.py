@@ -55,3 +55,36 @@ def test_extracted_sheets_load_in_the_sprite_bank(tmp_path):
     assert bank.get("hero", bank.anim_frame("hero", "walk", 0.5)).get_size() == (48, 56)
     assert bank.get("sidhe").get_height() > 0
     assert bank.get("gfx_95|item").get_size() != PAINTERS["item"](0).get_size()  # daisy
+
+
+def test_attribute_colours_follow_the_spectrum_layout():
+    from tirnanog.render.stage import _gfx_index, attr_colours
+    assert attr_colours(0x28) == ((0, 0, 0), (0, 0xD7, 0xD7))        # black on cyan
+    assert attr_colours(0x70)[1] == (0xFF, 0xFF, 0)                    # bright yellow paper
+    assert _gfx_index("gfx_7d|sword") == 0x7D and _gfx_index("sword") is None
+
+
+@pytest.mark.skipif(not TAP, reason="set TNN_TAP to your TIRNANOG.TAP to run")
+def test_stage_renderer_draws_the_original_backdrop(tmp_path):
+    from extract_gfx import extract
+    from extract_tnn import load_memory
+    from extract_world import Memory, build
+
+    from tirnanog.geometry import Facing
+    from tirnanog.render.sprites import SpriteBank
+    from tirnanog.render.stage import StageRenderer
+    from tirnanog.world.loader import world_from_dict
+
+    mem = load_memory(Path(TAP))
+    extract(bytes(mem), tmp_path)
+    world_data, _ = build(Memory(mem))
+    world = world_from_dict(world_data)
+    pygame.init()
+    r = StageRenderer(SpriteBank(tmp_path), tmp_path)
+    canvas = pygame.Surface((256, 192))
+    central = next(x for x in world.regions if x.name == "CENTRAL PLAIN")
+    world.hero.pos = next(n for n in world.paths.nodes if central.contains(n))
+    world.hero.camera = Facing.NORTH
+    r.draw(canvas, world)
+    assert canvas.get_at((2, 2))[:3] == (0, 0xD7, 0xD7)        # cyan sky facing north
+    assert canvas.get_at((250, 100))[:3] in ((0xD7, 0xD7, 0), (0, 0, 0))  # yellow ground

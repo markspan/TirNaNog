@@ -21,6 +21,7 @@ added without touching the engine. Schema (all coordinates in world units):
                      "tags": [...], "guard"}],
       "doors":   [{"id", "pos", "direction", "target", "target_facing",
                    "key", "locked", "visible", "symbol"}],
+      "scenery": [{"area", "pos", "half", "items", "doors"} | {"area", "pos", "bitmap", "flip"}],
       "rules":   [{"id", "on", "item", "at" | "near", "radius",
                    "requires_items", "requires_flags", "consume", "reveal",
                    "set_flags", "pacify", "message", "win", "once"}]
@@ -38,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry import Facing, Vec2
-from .model import Anchor, Creature, Door, Hero, Item, Prop, Region, Rule, World
+from .model import Anchor, Creature, Door, Hero, Item, Prop, Region, Rule, Scenery, World
 from .paths import Segment
 
 
@@ -132,13 +133,19 @@ def world_from_dict(data: dict[str, Any]) -> World:
     world = World(
         hero=Hero(pos=gateway, camera=gateway_facing, heading=gateway_facing.right),
         segments=segments,
-        regions=[Region(r["name"], *r["rect"]) for r in data.get("regions", [])],
+        regions=[Region(r["name"], *r["rect"], style=r.get("style"))
+                 for r in data.get("regions", [])],
         props=props, items=items, creatures=creatures, doors=doors,
         gateway=gateway, gateway_facing=gateway_facing,
         altar=Vec2.from_seq(data.get("altar", gate["pos"])),
         seal_tag=data.get("seal_tag", "seal"), rules=rules,
         anchors=[Anchor(a["name"], Vec2.from_seq(a["pos"]), a.get("radius", float("inf")))
                  for a in data.get("anchors", [])],
+        scenery=[Scenery(area=s["area"], pos=Vec2.from_seq(s["pos"]), half=s.get("half", 0.0),
+                         items=tuple(s.get("items", ())), doors=tuple(s.get("doors", ())),
+                         bitmap=s.get("bitmap"), flip=s.get("flip", False),
+                         action=s.get("action", False))
+                 for s in data.get("scenery", [])],
     )
     _validate(world)
     return world

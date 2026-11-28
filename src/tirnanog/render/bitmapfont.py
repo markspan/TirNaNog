@@ -62,6 +62,8 @@ GLYPHS: dict[str, tuple[str, ...]] = {
 class BitmapFont:
     """Renders text with :data:`GLYPHS`, caching one surface per glyph+colour."""
 
+    cell_w = CELL_W
+
     def __init__(self) -> None:
         self._cache: dict[tuple[str, tuple[int, int, int]], pygame.Surface] = {}
 
@@ -82,4 +84,43 @@ class BitmapFont:
         out = pygame.Surface((max(1, len(text)) * CELL_W, CELL_H), pygame.SRCALPHA)
         for i, ch in enumerate(text):
             out.blit(self._glyph(ch, colour), (i * CELL_W, 0))
+        return out
+
+
+class CharsetFont:
+    """The original game's 8x8 font, extracted from the player's TAP.
+
+    ``sheet`` is one row of 96 glyphs for characters 0x20-0x7F (black ink
+    on transparent, as written by tools/extract_gfx.py). The game prints
+    its text in lower case, which this font draws in its own lettering, so
+    text is lower-cased by default.
+    """
+
+    cell_w = 8
+
+    def __init__(self, sheet_path, lower: bool = True) -> None:
+        sheet = pygame.image.load(str(sheet_path))
+        self._masks = [pygame.mask.from_surface(sheet.subsurface((8 * i, 0, 8, 8)))
+                       for i in range(sheet.get_width() // 8)]
+        self.lower = lower
+        self._cache: dict[tuple[str, tuple[int, int, int]], pygame.Surface] = {}
+
+    def _glyph(self, ch: str, colour: tuple[int, int, int]) -> pygame.Surface | None:
+        code = ord(ch) - 0x20
+        if not 0 <= code < len(self._masks):
+            return None
+        key = (ch, colour)
+        if key not in self._cache:
+            self._cache[key] = self._masks[code].to_surface(
+                setcolor=(*colour, 255), unsetcolor=(0, 0, 0, 0))
+        return self._cache[key]
+
+    def render(self, text: str, colour: tuple[int, int, int]) -> pygame.Surface:
+        if self.lower:
+            text = text.lower()
+        out = pygame.Surface((max(1, len(text)) * 8, 8), pygame.SRCALPHA)
+        for i, ch in enumerate(text):
+            glyph = self._glyph(ch, colour)
+            if glyph is not None:
+                out.blit(glyph, (i * 8, 0))
         return out

@@ -17,6 +17,8 @@ bottom. Bit 7 of the height is a runtime "already mirrored" flag.
 * Sidhe: frames 0xB4..0xBA, drawn without a mask (OR/XOR).
 * Objects: an object's gfx byte is its bitmap index, so every bitmap is
   also written as ``gfx_XX`` for the items extract_world.py names that way.
+* ``stage.json`` + ``charset.png``: sky colours per compass point (0x6352),
+  the hero mask table and the game font, for the stage renderer.
 """
 from __future__ import annotations
 
@@ -34,6 +36,8 @@ BITMAP_TABLE = 0x9034
 BITMAP_DATA = 0x9436
 BITMAP_COUNT = 256
 HERO_MASKS = 0x7F87           # mask bitmap index per hero frame
+SKY_COLOURS = 0x6352          # 4 compass points x 8 attribute rows
+CHARSET = 0xFD00              # 96 glyphs, chars 0x20..0x7F (door icons use 0x60+)
 HERO_FRAMES = range(0x01, 0x15)
 SIDHE_FRAMES = range(0xB4, 0xBB)
 INK = (0, 0, 0, 255)
@@ -117,6 +121,17 @@ def extract(mem: bytes, out: Path) -> dict:
         manifest[kind] = {"image": f"gfx_{i:02x}.png"}
 
     (out / "manifest.json").write_text(json.dumps(manifest, indent=1), "utf-8")
+
+    # Font glyphs (one 8x8 sheet row) and the stage tables for the
+    # Spectrum-style renderer (render/stage.py).
+    glyphs = [[[(mem[CHARSET + 8 * g + y] >> (7 - x)) & 1 for x in range(8)] for y in range(8)]
+              for g in range(96)]
+    s, _, _ = sheet([surface(g) for g in glyphs])
+    pygame.image.save(s, str(out / "charset.png"))
+    (out / "stage.json").write_text(json.dumps({
+        "sky": list(mem[SKY_COLOURS:SKY_COLOURS + 32]),
+        "hero_masks": list(mem[HERO_MASKS:HERO_MASKS + 0x15]),
+        "charset": "charset.png"}, indent=1), "utf-8")
     return {"bitmaps": written, "hero_frames": len(hero), "sidhe_frames": len(sidhe)}
 
 

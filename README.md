@@ -116,9 +116,15 @@ python tools/extract_gfx.py TIRNANOG.TAP            # -> .tnn_cache/assets/
 python -m tirnanog --assets .tnn_cache/assets --map .tnn_cache/original_world.json
 ```
 
-Still to do: the horizon strips and scenery rows beside the roads, and the
-per-area ink and paper colours (sprites currently use the black-on-cyan
-palette of the renderer).
+With both the extracted art and the extracted map, the game switches to
+`render/stage.py`, which draws the screen the way the original does: a
+one-bit picture with Spectrum colour cells, sky and horizon by compass
+point, the road as dotted edges with junction wedges, hedges and rocks with
+their doors (and the key letters on them), objects and the masked hero.
+It was checked against screenshots of the original running headless in
+SkoolKit (`tools/re/specharness.py`). Other maps keep the perspective
+renderer. The status panel uses the game's own font (`charset.png`)
+whenever it has been extracted.
 
 ## Combat models
 
