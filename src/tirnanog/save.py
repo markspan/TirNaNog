@@ -14,7 +14,7 @@ from typing import Any
 from .geometry import Facing, Vec2
 from .world.model import World
 
-FORMAT = 1
+FORMAT = 2
 
 
 def _pos(v: Vec2 | None) -> list[float] | None:
@@ -26,7 +26,8 @@ def snapshot(world: World) -> dict[str, Any]:
     return {
         "format": FORMAT,
         "hero": {"pos": _pos(h.pos), "camera": h.camera.name, "heading": h.heading.name,
-                 "pockets": list(h.pockets), "selected": h.selected, "shade": h.shade},
+                 "pockets": list(h.pockets), "selected": h.selected, "shade": h.shade,
+                 "rating": h.rating, "victories": h.victories},
         "items": {i.id: {"pos": _pos(i.pos), "holder": i.holder} for i in world.items.values()},
         "creatures": {c.id: {"pos": _pos(c.pos), "heading": c.heading.name,
                              "hostile": c.hostile, "wants": c.wants, "gives": c.gives,
@@ -34,6 +35,7 @@ def snapshot(world: World) -> dict[str, Any]:
                       for c in world.creatures.values()},
         "doors": {d.id: {"locked": d.locked} for d in world.doors.values()},
         "flags": sorted(world.flags),
+        "banished": sorted(world.banished),
     }
 
 
@@ -44,10 +46,14 @@ def restore(world: World, data: dict[str, Any]) -> None:
     h.pos = Vec2.from_seq(hd["pos"])
     h.camera, h.heading = Facing[hd["camera"]], Facing[hd["heading"]]
     h.pockets, h.selected, h.shade = list(hd["pockets"]), hd["selected"], hd["shade"]
+    h.rating, h.victories = hd["rating"], hd["victories"]
     for iid, d in data["items"].items():
         item = world.items[iid]
         item.pos = Vec2.from_seq(d["pos"]) if d["pos"] else None
         item.holder = d["holder"]
+    for cid in data["banished"]:
+        world.creatures.pop(cid, None)
+    world.banished = set(data["banished"])
     for cid, d in data["creatures"].items():
         c = world.creatures[cid]
         c.pos, c.heading = Vec2.from_seq(d["pos"]), Facing[d["heading"]]

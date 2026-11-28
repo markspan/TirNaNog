@@ -55,6 +55,9 @@ def _surf(w: int, h: int) -> pygame.Surface:
 # ------------------------------------------------------------ placeholders
 # Deliberately simple, original shapes. Replace them via the manifest.
 
+INK = C["black"]   # the original draws actors in black ink on cyan
+
+
 @painter("hero", {"stand": [0], "walk": list(range(1, 9)), "thrust": [9, 10]})
 def _hero(frame: int) -> pygame.Surface:
     s = _surf(28, 48)
@@ -64,15 +67,15 @@ def _hero(frame: int) -> pygame.Surface:
     # legs
     for side in (-1, 1):
         dx = int(round(side * swing * 5))
-        pygame.draw.line(s, C["bright_white"], (14, 30), (14 + dx, 46), 3)
+        pygame.draw.line(s, INK, (14, 30), (14 + dx, 46), 3)
     # body, cloak and head
-    pygame.draw.rect(s, C["bright_red"], (9, 14, 10, 17))
-    pygame.draw.polygon(s, C["red"], [(9, 14), (4, 32), (9, 30)])
-    pygame.draw.circle(s, C["bright_yellow"], (14, 9), 5)
-    pygame.draw.line(s, C["yellow"], (11, 4), (18, 4), 2)    # hair band
+    pygame.draw.rect(s, INK, (9, 14, 10, 17), 1)
+    pygame.draw.lines(s, INK, False, [(9, 14), (4, 32), (9, 30)])
+    pygame.draw.circle(s, INK, (14, 9), 5, 1)
+    pygame.draw.line(s, INK, (11, 4), (18, 4), 2)    # hair band
     # arm, extended on thrust frames
     reach = 12 if frame >= 9 else 4
-    pygame.draw.line(s, C["bright_white"], (17, 18), (17 + reach, 20 + (frame == 10) * -2), 2)
+    pygame.draw.line(s, INK, (17, 18), (17 + reach, 20 + (frame == 10) * -2), 2)
     return s
 
 
@@ -80,11 +83,11 @@ def _hero(frame: int) -> pygame.Surface:
 def _sidhe(frame: int) -> pygame.Surface:
     s = _surf(20, 28)
     bob = (0, -1, -2)[frame % 3]
-    pygame.draw.ellipse(s, C["magenta"], (3, 10 + bob, 14, 12))
-    pygame.draw.circle(s, C["bright_magenta"], (13, 8 + bob), 5)
-    pygame.draw.line(s, C["magenta"], (7, 21), (5 + frame, 27), 2)
-    pygame.draw.line(s, C["magenta"], (13, 21), (15 - frame, 27), 2)
-    pygame.draw.line(s, C["magenta"], (5, 14 + bob), (1, 22), 2)  # long arm
+    pygame.draw.ellipse(s, INK, (3, 10 + bob, 14, 12))
+    pygame.draw.circle(s, INK, (13, 8 + bob), 5)
+    pygame.draw.line(s, INK, (7, 21), (5 + frame, 27), 2)
+    pygame.draw.line(s, INK, (13, 21), (15 - frame, 27), 2)
+    pygame.draw.line(s, INK, (5, 14 + bob), (1, 22), 2)  # long arm
     s.set_at((15, 7 + bob), C["bright_yellow"])
     return s
 
@@ -101,43 +104,41 @@ def _harper(frame: int) -> pygame.Surface:
 @painter("tree")
 def _tree(_: int) -> pygame.Surface:
     s = _surf(40, 64)
-    pygame.draw.rect(s, C["yellow"], (17, 36, 6, 28))
+    pygame.draw.rect(s, INK, (17, 36, 6, 28), 1)
     for cx, cy, r in ((20, 22, 16), (11, 32, 10), (29, 32, 10), (20, 10, 10)):
-        pygame.draw.circle(s, C["green"], (cx, cy), r)
-    pygame.draw.circle(s, C["bright_green"], (16, 16), 6)
+        pygame.draw.circle(s, INK, (cx, cy), r, 1)
     return s
 
 
 @painter("stone")
 def _stone(_: int) -> pygame.Surface:
     s = _surf(14, 8)
-    pygame.draw.ellipse(s, C["white"], (0, 0, 14, 8))
+    pygame.draw.ellipse(s, INK, (0, 0, 14, 8), 1)
     return s
 
 
 @painter("standing_stone")
 def _standing_stone(_: int) -> pygame.Surface:
     s = _surf(14, 44)
-    pygame.draw.polygon(s, C["white"], [(3, 44), (1, 8), (7, 0), (13, 6), (11, 44)])
-    pygame.draw.line(s, C["bright_white"], (4, 10), (4, 40))
+    pygame.draw.polygon(s, INK, [(3, 43), (1, 8), (7, 0), (13, 6), (11, 43)], 1)
     return s
 
 
 @painter("altar")
 def _altar(_: int) -> pygame.Surface:
     s = _surf(32, 16)
-    pygame.draw.rect(s, C["white"], (0, 4, 32, 4))
-    pygame.draw.rect(s, C["white"], (4, 8, 6, 8))
-    pygame.draw.rect(s, C["white"], (22, 8, 6, 8))
+    pygame.draw.rect(s, INK, (0, 4, 32, 4), 1)
+    pygame.draw.rect(s, INK, (4, 8, 6, 8), 1)
+    pygame.draw.rect(s, INK, (22, 8, 6, 8), 1)
     return s
 
 
 @painter("hut")
 def _hut(_: int) -> pygame.Surface:
     s = _surf(56, 48)
-    pygame.draw.rect(s, C["yellow"], (6, 22, 44, 26))
-    pygame.draw.polygon(s, C["bright_yellow"], [(0, 24), (28, 0), (56, 24)])
-    pygame.draw.rect(s, C["black"], (24, 30, 9, 18))
+    pygame.draw.rect(s, INK, (6, 22, 44, 26), 1)
+    pygame.draw.polygon(s, INK, [(0, 24), (28, 0), (55, 24)], 1)
+    pygame.draw.rect(s, INK, (24, 30, 9, 18))
     return s
 
 
@@ -145,24 +146,23 @@ def _hut(_: int) -> pygame.Surface:
 def _reeds(_: int) -> pygame.Surface:
     s = _surf(12, 20)
     for x, h in ((2, 18), (5, 20), (8, 15), (10, 17)):
-        pygame.draw.line(s, C["cyan"], (x, 20), (x, 20 - h))
+        pygame.draw.line(s, INK, (x, 20), (x, 20 - h))
     return s
 
 
 @painter("cave_mouth")
 def _cave(_: int) -> pygame.Surface:
     s = _surf(48, 40)
-    pygame.draw.ellipse(s, C["white"], (0, 0, 48, 56))
-    pygame.draw.ellipse(s, C["black"], (12, 14, 24, 40))
+    pygame.draw.ellipse(s, INK, (0, 0, 48, 56), 1)
+    pygame.draw.ellipse(s, INK, (12, 14, 24, 40))
     return s
 
 
 @painter("rock_wall")
 def _rock_wall(_: int) -> pygame.Surface:
     s = _surf(160, 60)
-    pygame.draw.rect(s, C["blue"], (0, 0, 160, 60))
     for x in range(0, 160, 20):
-        pygame.draw.line(s, C["bright_blue"], (x, 0), (x + 10, 60))
+        pygame.draw.line(s, INK, (x, 0), (x + 10, 60))
     return s
 
 

@@ -21,6 +21,7 @@ from ..world.model import World
 from ..world.paths import EPS, PathNetwork
 
 JUNCTION_SNAP = 0.4
+GUARD_GAP = 0.8
 
 
 def step_along(net: PathNetwork, pos: Vec2, direction: Facing, distance: float,
@@ -70,8 +71,8 @@ class MovementSystem:
 
         direction = hero.camera.right if screen_dir > 0 else hero.camera.left
         hero.heading = direction
-        new_pos, moved = step_along(self.world.paths, hero.pos, direction,
-                                    config.HERO_SPEED * dt)
+        budget = min(config.HERO_SPEED * dt, self._guard_limit(direction))
+        new_pos, moved = step_along(self.world.paths, hero.pos, direction, budget)
         hero.walking = moved > 0
         if moved > 0:
             hero.pos = new_pos
@@ -80,6 +81,25 @@ class MovementSystem:
             self._check_door_entry(direction)
         else:
             self._bump_locked_door(direction)
+
+    def _guard_limit(self, direction: Facing) -> float:
+        """Distance the hero may advance before an unappeased guard."""
+        hero = self.world.hero
+        v = direction.vector
+        limit = float("inf")
+        for c in self.world.creatures.values():
+            if not c.guard or self.world.hero_protected_from(c):
+                continue
+            rel = c.pos - hero.pos
+            along = rel.dot(v)
+            if abs(rel.x * v.y - rel.y * v.x) < EPS and along > 0:
+                gap = max(0.0, along - GUARD_GAP)
+                if gap < limit:
+                    limit = gap
+                    if gap <= EPS and self._last_bump != c.id:
+                        self.bus.publish(Message(f"{c.name} BARS THE WAY"))
+                        self._last_bump = c.id
+        return limit
 
     def _check_door_entry(self, direction: Facing) -> None:
         hero = self.world.hero

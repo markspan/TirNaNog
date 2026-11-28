@@ -3,3 +3,7 @@ __pycache__/
 saves/
 .pytest_cache/
 assets/*.png
+.tnn_cache/
+*.TAP
+*.tap
+*.z80

@@ -40,9 +40,9 @@ src/tirnanog/
   systems/
     movement.py      walking, camera rotation, doors, locked doors + keys
     inventory.py     4 pockets
-    combat.py        thrust/attack contest, daunting, shade dissipation
+    combat.py        pluggable odds (RPG Elo / classic), protections, banishing
     ai.py            wander node-to-node, chase on line of sight, flee when daunted
-    quests.py        persuasion (drop the wanted item) and the Seal of Calum
+    rules.py         data-driven puzzles: drop/pick-up triggers, trades, digs, win
   render/
     projection.py    world -> screen for the rotating side view (+ depth clipping)
     sprites.py       SpriteBank: manifest-driven art, procedural fallbacks
@@ -66,6 +66,25 @@ The design rules:
   editing existing code.
 * **Randomness is a seeded `random.Random`** (Mersenne Twister) owned by the
   simulation, so runs are reproducible.
+
+## Original game data
+
+`tools/extract_tnn.py` reads your own copy of the original TAP and writes
+locations, objects and texts to `.tnn_cache/original.json` (git-ignored).
+Nothing from the original is stored in this repository. Format notes and
+open questions are in `docs/reverse-engineering.md`.
+
+```bash
+python tools/extract_tnn.py TIRNANOG.TAP
+TNN_TAP=TIRNANOG.TAP pytest      # also runs the extractor test
+```
+
+## Combat models
+
+`--combat rpg` (default): an Elo-style rating that every victory raises,
+so each win improves the odds of the next one (upsets count most).
+`--combat classic`: fixed odds from equipment only, the closest reading of
+the original manual, which has no experience system.
 
 ## Using your own art
 

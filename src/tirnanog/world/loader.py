@@ -11,12 +11,18 @@ added without touching the engine. Schema (all coordinates in world units):
       "props":   [{"kind": str, "pos": [x, y], "scale": float}],
       "scatter": [{"kind": str, "rect": [...], "count": int, "seed": int,
                    "min_offset": float}],
-      "items":   [{"id", "name", "pos" | "holder", "attack", "defence",
-                   "tags": [...], "sprite"}],
-      "creatures": [{"id", "name", "pos", "heading", "hostile", "strength",
-                     "sight", "speed", "wants", "gives", "says", "sprite"}],
+      "items":   [{"id", "name", "pos" | "holder" | neither (hidden),
+                   "attack", "defence", "tags": [...], "sprite",
+                   "protects": [{"tag", "region"?}], "banishes": [...],
+                   "invisible", "description"}],
+      "creatures": [{"id", "name", "pos", "heading", "hostile", "rating",
+                     "sight", "speed", "wants", "gives", "says", "sprite",
+                     "tags": [...], "guard"}],
       "doors":   [{"id", "pos", "direction", "target", "target_facing",
-                   "key", "locked", "visible"}]
+                   "key", "locked", "visible", "symbol"}],
+      "rules":   [{"id", "on", "item", "at" | "near", "radius",
+                   "requires_items", "requires_flags", "consume", "reveal",
+                   "set_flags", "pacify", "message", "win", "once"}]
     }
 
 Regions are matched in file order, so list small regions before large ones.
@@ -31,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry import Facing, Vec2
-from .model import Creature, Door, Hero, Item, Prop, Region, World
+from .model import Creature, Door, Hero, Item, Prop, Region, Rule, World
 from .paths import Segment
 
 
@@ -82,12 +88,17 @@ def world_from_dict(data: dict[str, Any]) -> World:
             holder=d.get("holder"),
             attack=d.get("attack", 0), defence=d.get("defence", 0),
             tags=frozenset(d.get("tags", [])), sprite=d.get("sprite", "item"),
+            protects=tuple((p["tag"], p.get("region")) for p in d.get("protects", [])),
+            banishes=frozenset(d.get("banishes", [])),
+            invisible=d.get("invisible", False),
+            description=d.get("description", ""),
         )
 
     creatures = {}
     for d in data.get("creatures", []):
-        kwargs = {k: d[k] for k in ("hostile", "strength", "sight", "speed",
-                                    "wants", "gives", "says", "sprite") if k in d}
+        kwargs = {k: d[k] for k in ("hostile", "sight", "speed", "wants", "gives",
+                                    "says", "sprite", "guard", "rating") if k in d}
+        kwargs["tags"] = frozenset(d.get("tags", []))
         creatures[d["id"]] = Creature(
             id=d["id"], name=d["name"], pos=Vec2.from_seq(d["pos"]),
             heading=Facing.parse(d.get("heading", "E")), **kwargs)
@@ -100,7 +111,18 @@ def world_from_dict(data: dict[str, Any]) -> World:
             target=Vec2.from_seq(d["target"]),
             target_facing=Facing.parse(d["target_facing"]),
             key=d.get("key"), locked=d.get("locked", False),
-            visible=d.get("visible", True))
+            visible=d.get("visible", True), symbol=d.get("symbol", ""))
+
+    rules = [Rule(
+        id=d["id"], on=d.get("on", "drop"), item=d["item"],
+        at=Vec2.from_seq(d["at"]) if "at" in d else None,
+        near=d.get("near"), radius=d.get("radius", 1.0),
+        requires_items=tuple(d.get("requires_items", [])),
+        requires_flags=tuple(d.get("requires_flags", [])),
+        consume=d.get("consume", False), reveal=tuple(d.get("reveal", [])),
+        set_flags=tuple(d.get("set_flags", [])), pacify=d.get("pacify", False),
+        message=d.get("message", ""), win=d.get("win", False),
+        once=d.get("once", True)) for d in data.get("rules", [])]
 
     gate = data["gateway"]
     gateway = Vec2.from_seq(gate["pos"])
@@ -113,7 +135,7 @@ def world_from_dict(data: dict[str, Any]) -> World:
         props=props, items=items, creatures=creatures, doors=doors,
         gateway=gateway, gateway_facing=gateway_facing,
         altar=Vec2.from_seq(data.get("altar", gate["pos"])),
-        seal_tag=data.get("seal_tag", "seal"),
+        seal_tag=data.get("seal_tag", "seal"), rules=rules,
     )
     _validate(world)
     return world
@@ -135,11 +157,21 @@ def _validate(world: World) -> None:
             problems.append(f"door {d.id} target is not on a path")
         if d.key and d.key not in world.items:
             problems.append(f"door {d.id} key {d.key!r} does not exist")
+    revealed = {r for rule in world.rules for r in rule.reveal}
+    given = {c.gives for c in world.creatures.values() if c.gives}
     for i in world.items.values():
-        if (i.pos is None) == (i.holder is None):
-            problems.append(f"item {i.id} needs exactly one of pos/holder")
+        if i.pos is not None and i.holder is not None:
+            problems.append(f"item {i.id} has both pos and holder")
+        if i.pos is None and i.holder is None and i.id not in revealed | given:
+            problems.append(f"item {i.id} is hidden but nothing reveals it")
         if i.holder and i.holder not in world.creatures:
             problems.append(f"item {i.id} holder {i.holder!r} does not exist")
+    for r in world.rules:
+        refs = [r.item, *r.reveal, *r.requires_items]
+        problems += [f"rule {r.id} references unknown item {x!r}"
+                     for x in refs if x not in world.items]
+        if r.near and r.near not in world.creatures:
+            problems.append(f"rule {r.id} references unknown creature {r.near!r}")
     for c in world.creatures.values():
         for ref in (c.wants, c.gives):
             if ref and ref not in world.items:

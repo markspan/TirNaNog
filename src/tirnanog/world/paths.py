@@ -58,7 +58,10 @@ def _merge(intervals: list[tuple[float, float]]) -> list[tuple[float, float]]:
 class PathNetwork:
     """Queryable, immutable view of all walkable segments."""
 
-    def __init__(self, segments: Iterable[Segment]) -> None:
+    def __init__(self, segments: Iterable[Segment],
+                 extra_nodes: Iterable[Vec2] = ()) -> None:
+        """``extra_nodes`` marks stopping points that are not crossings,
+        such as locked or invisible doors in the middle of a road."""
         rows: dict[float, list[tuple[float, float]]] = defaultdict(list)
         cols: dict[float, list[tuple[float, float]]] = defaultdict(list)
         self._segments: tuple[Segment, ...] = tuple(segments)
@@ -70,7 +73,8 @@ class PathNetwork:
         # rows: y -> intervals in x; cols: x -> intervals in y
         self._rows = {k: _merge(v) for k, v in rows.items()}
         self._cols = {k: _merge(v) for k, v in cols.items()}
-        self._nodes = self._compute_nodes()
+        self._nodes = self._compute_nodes() | frozenset(
+            n for n in extra_nodes if self.contains(n))
 
     def _compute_nodes(self) -> frozenset[Vec2]:
         """Interval endpoints plus every row/column crossing.

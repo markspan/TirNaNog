@@ -41,7 +41,13 @@ class CreatureAI:
             c.heading = towards
 
     def _direction_to_hero(self, c: Creature) -> Facing | None:
-        """Direction to the hero if he is in plain sight on the same path."""
+        """Direction to the hero if he is in plain sight on the same path.
+
+        An invisible hero (torc) or one protected against this creature
+        (harp, daisy...) is ignored, so it neither chases nor flees.
+        """
+        if self.world.hero_invisible() or self.world.hero_protected_from(c):
+            return None
         rel = self.world.hero.pos - c.pos
         dist = rel.length()
         if dist > c.sight or dist < EPS:
@@ -56,6 +62,8 @@ class CreatureAI:
         return d if self.world.paths.travel_limit(c.pos, d) >= dist - EPS else None
 
     def _advance(self, c: Creature, distance: float) -> None:
+        if distance <= EPS:
+            return  # stationary creatures (guards, oracles) stay put
         net = self.world.paths
         # Stop short of the hero so hostile creatures fight instead of overlapping.
         if c.hostile and c.daunted_for <= 0 and self._direction_to_hero(c) == c.heading:

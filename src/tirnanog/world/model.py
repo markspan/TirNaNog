@@ -16,7 +16,8 @@ from .paths import PathNetwork, Segment
 
 @dataclass
 class Item:
-    """A portable object. Exactly one of ``pos`` / ``holder`` is set.
+    """A portable object: on the ground (``pos``), held (``holder``), or
+    neither, meaning hidden until a rule reveals it or a creature gives it.
 
     ``attack`` and ``defence`` feed the combat model: the selected item's
     attack drives a thrust, and every carried item contributes defence,
@@ -31,6 +32,14 @@ class Item:
     defence: int = 0
     tags: frozenset[str] = frozenset()
     sprite: str = "item"
+    # Powers. ``protects`` entries are (creature_tag, region_name or None):
+    # carrying the item makes creatures with that tag harmless (optionally
+    # only inside one region). ``banishes`` removes creatures with the tag
+    # from the hero's region. ``invisible`` hides the hero from all AI.
+    protects: tuple[tuple[str, str | None], ...] = ()
+    banishes: frozenset[str] = frozenset()
+    invisible: bool = False
+    description: str = ""
 
 
 @dataclass
@@ -74,6 +83,7 @@ class Door:
     key: str | None = None
     locked: bool = False
     visible: bool = True
+    symbol: str = ""            # glyph painted on the door (B, X, *, ...)
 
     @property
     def end(self) -> Vec2:
@@ -97,16 +107,46 @@ class Creature:
     pos: Vec2
     heading: Facing = Facing.EAST
     hostile: bool = True
-    strength: int = 2
     sight: float = 5.0
     speed: float = config.CREATURE_SPEED
     wants: str | None = None
     gives: str | None = None
     says: str = ""
     sprite: str = "sidhe"
+    tags: frozenset[str] = frozenset()
+    guard: bool = False         # blocks the path for unprotected heroes
+    rating: float = 1000.0      # combat rating (see systems.combat)
     daunted_for: float = 0.0
     cooldown: float = 0.0
     anim_t: float = 0.0
+
+
+@dataclass
+class Rule:
+    """Data-driven trigger: "when X happens here, given Y, do Z".
+
+    ``on`` is ``"drop"`` or ``"pickup"``. The rule matches when ``item`` is
+    the item involved and the event happens within ``radius`` of ``at``
+    (a position) or of ``near`` (a creature id). ``requires_items`` must
+    lie on the ground within ``radius`` too; ``requires_flags`` must be set.
+    Effects run in the order listed on the fields below.
+    """
+
+    id: str
+    on: str
+    item: str
+    at: Vec2 | None = None
+    near: str | None = None
+    radius: float = 1.0
+    requires_items: tuple[str, ...] = ()
+    requires_flags: tuple[str, ...] = ()
+    consume: bool = False        # the triggering item vanishes / is taken
+    reveal: tuple[str, ...] = () # hidden items appear at the trigger spot
+    set_flags: tuple[str, ...] = ()
+    pacify: bool = False         # ``near`` creature stops being hostile
+    message: str = ""
+    win: bool = False
+    once: bool = True
 
 
 @dataclass
@@ -123,6 +163,8 @@ class Hero:
     walking: bool = False
     anim_t: float = 0.0
     thrust_t: float = 0.0                  # >0 while a thrust animates
+    rating: float = 1000.0                 # grows with victories (RPG model)
+    victories: int = 0
 
     @property
     def screen_dir(self) -> int:
@@ -151,12 +193,15 @@ class World:
     altar: Vec2
     seal_tag: str = "seal"
     flags: set[str] = field(default_factory=set)
+    rules: list["Rule"] = field(default_factory=list)
+    banished: set[str] = field(default_factory=set)
 
     # Path network is derived; invalidate whenever doors change.
     @cached_property
     def paths(self) -> PathNetwork:
         stubs = [d.stub for d in self.doors.values() if not d.locked]
-        return PathNetwork([*self.segments, *stubs])
+        return PathNetwork([*self.segments, *stubs],
+                           extra_nodes=[d.pos for d in self.doors.values()])
 
     def invalidate_paths(self) -> None:
         self.__dict__.pop("paths", None)
@@ -176,6 +221,18 @@ class World:
 
     def carried(self) -> list[Item]:
         return [self.items[i] for i in self.hero.pockets]
+
+    def hero_protected_from(self, creature: Creature) -> bool:
+        """True if any carried item neutralises this creature here."""
+        region = self.region_name(self.hero.pos)
+        for item in self.carried():
+            for tag, where in item.protects:
+                if tag in creature.tags and (where is None or where == region):
+                    return True
+        return False
+
+    def hero_invisible(self) -> bool:
+        return any(i.invisible for i in self.carried())
 
     def door_at(self, p: Vec2, eps: float = 1e-3) -> list[Door]:
         return [d for d in self.doors.values() if d.pos.distance(p) < eps]

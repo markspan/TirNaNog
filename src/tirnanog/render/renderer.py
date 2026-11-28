@@ -17,12 +17,16 @@ from ..config import SPECTRUM as C
 from ..geometry import Vec2
 from ..world.model import World
 from .projection import clip_depth, project, visible
+from .bitmapfont import BitmapFont
 from .sprites import SpriteBank
 
 ROAD_HALF_WIDTH = 0.35
+# Palette observed in the original running under emulation: black sky,
+# a flat cyan landscape, roads in the same cyan edged with black dots.
 SKY = C["black"]
-GROUND_BANDS = (C["green"], C["bright_green"])   # far -> near
-ROAD = C["yellow"]
+GROUND_BANDS = (C["cyan"],)
+ROAD = C["cyan"]
+ROAD_EDGE = C["black"]
 
 
 @dataclass(order=True)
@@ -34,6 +38,7 @@ class Drawable:
 class WorldRenderer:
     def __init__(self, sprites: SpriteBank) -> None:
         self.sprites = sprites
+        self.font = BitmapFont()
         self.play_rect = pygame.Rect(0, 0, config.LOGICAL_W, config.PLAY_H)
 
     def draw(self, surface: pygame.Surface, world: World) -> None:
@@ -72,6 +77,17 @@ class WorldRenderer:
             corners = [a2 + perp, b2 + perp, b2 - perp, a2 - perp]
             pts = [(p.x, p.y) for p in (project(c, hero.pos, cam) for c in corners)]
             pygame.draw.polygon(surface, ROAD, pts)
+            self._dotted(surface, pts[0], pts[1])
+            self._dotted(surface, pts[3], pts[2])
+
+    @staticmethod
+    def _dotted(surface: pygame.Surface, a, b, step: int = 3) -> None:
+        """Dotted road edge, as on the original."""
+        (x0, y0), (x1, y1) = a, b
+        n = max(1, int(max(abs(x1 - x0), abs(y1 - y0)) / step))
+        for i in range(n + 1):
+            t = i / n
+            surface.set_at((round(x0 + (x1 - x0) * t), round(y0 + (y1 - y0) * t)), ROAD_EDGE)
 
     # ------------------------------------------------------- actors/props
     def _collect(self, world: World) -> list[Drawable]:
@@ -93,7 +109,7 @@ class WorldRenderer:
 
         for door in world.doors.values():
             if door.visible:
-                self._door(out, door.end, hero.pos, cam)
+                self._door(out, door.end, hero.pos, cam, door.symbol, self.font)
 
         for item in world.items.values():
             if item.pos is not None:
@@ -111,7 +127,8 @@ class WorldRenderer:
         return out
 
     @staticmethod
-    def _door(out: list[Drawable], pos: Vec2, eye: Vec2, cam) -> None:
+    def _door(out: list[Drawable], pos: Vec2, eye: Vec2, cam, symbol: str,
+              font: BitmapFont) -> None:
         pr = project(pos, eye, cam)
         if not visible(pr):
             return
@@ -122,6 +139,9 @@ class WorldRenderer:
         def draw(s: pygame.Surface, r=rect) -> None:
             pygame.draw.rect(s, C["white"], r.inflate(4, 2))
             pygame.draw.rect(s, C["black"], r)
+            if symbol:
+                glyph = font.render(symbol, C["bright_white"])
+                s.blit(glyph, glyph.get_rect(midbottom=(r.centerx, r.top - 2)))
 
         out.append(Drawable(pr.depth + 0.01, draw))
 
