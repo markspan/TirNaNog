@@ -65,6 +65,19 @@ class Region:
         return self.x0 <= p.x <= self.x1 and self.y0 <= p.y <= self.y1
 
 
+@dataclass(frozen=True)
+class Anchor:
+    """Named point; outside every Region the nearest anchor names the area.
+
+    This matches how the printed map labels areas: a name drawn in the
+    middle of a district rather than a hard rectangle.
+    """
+
+    name: str
+    pos: Vec2
+    radius: float = float("inf")
+
+
 @dataclass
 class Door:
     """A doorway branching off a path.
@@ -194,6 +207,7 @@ class World:
     seal_tag: str = "seal"
     flags: set[str] = field(default_factory=set)
     rules: list["Rule"] = field(default_factory=list)
+    anchors: list[Anchor] = field(default_factory=list)
     banished: set[str] = field(default_factory=set)
 
     # Path network is derived; invalidate whenever doors change.
@@ -210,7 +224,12 @@ class World:
         for r in self.regions:
             if r.contains(p):
                 return r.name
-        return "The Wilds"
+        best, best_d = None, float("inf")
+        for a in self.anchors:
+            d = a.pos.distance(p)
+            if d <= a.radius and d < best_d:
+                best, best_d = a.name, d
+        return best or "The Wilds"
 
     def items_near(self, p: Vec2, radius: float) -> list[Item]:
         return [i for i in self.items.values()

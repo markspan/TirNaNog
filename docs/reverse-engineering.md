@@ -67,3 +67,16 @@ Dhomnuil the Honeycomb, An Lin the Halberd and the "finger" Scroll.
 * `tools/re/specharness.py`: headless Spectrum on SkoolKit's C simulator:
   hold keys for N frames, screenshot, and trace memory reads on the Python
   core. Requires `pip install skoolkit`.
+
+## Printed map (Crash/Zzap! "The Map")
+
+* Perspective: north-south roads meet at a vanishing point about 575 px above
+  the scan's top edge; east-west roads are parallel within 1 degree.
+* Road paint: core about RGB(245,205,110), 6-8 px, with 1-2 px dark outlines;
+  in the pale south the core is 4 px and bluer (B about 136 vs 100).
+* Door dots are muted ellipses (~10x8 px): salmon red = cave door, sage
+  green = tunnel/transport, blue = invisible door, always on light paper
+  beside a road. The legend numbers portals 1-20 (e.g. 4,5 long tunnel
+  Stormbase-Lava Flats; 16-19 cyclic transport; 20 one way to Stormbase).
+* Calibration against game coordinates (object b0/b1) is still to do; the
+  map is a hand drawing, so lengths are approximate, topology is the goal.

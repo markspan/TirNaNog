@@ -8,6 +8,7 @@ added without touching the engine. Schema (all coordinates in world units):
       "altar":   [x, y],
       "paths":   [[[x, y], [x, y], ...], ...],      # polylines, axis-aligned
       "regions": [{"name": str, "rect": [x0, y0, x1, y1]}],
+      "anchors": [{"name": str, "pos": [x, y], "radius"?}],  # nearest wins
       "props":   [{"kind": str, "pos": [x, y], "scale": float}],
       "scatter": [{"kind": str, "rect": [...], "count": int, "seed": int,
                    "min_offset": float}],
@@ -37,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry import Facing, Vec2
-from .model import Creature, Door, Hero, Item, Prop, Region, Rule, World
+from .model import Anchor, Creature, Door, Hero, Item, Prop, Region, Rule, World
 from .paths import Segment
 
 
@@ -136,6 +137,8 @@ def world_from_dict(data: dict[str, Any]) -> World:
         gateway=gateway, gateway_facing=gateway_facing,
         altar=Vec2.from_seq(data.get("altar", gate["pos"])),
         seal_tag=data.get("seal_tag", "seal"), rules=rules,
+        anchors=[Anchor(a["name"], Vec2.from_seq(a["pos"]), a.get("radius", float("inf")))
+                 for a in data.get("anchors", [])],
     )
     _validate(world)
     return world

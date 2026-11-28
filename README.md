@@ -79,6 +79,25 @@ python tools/extract_tnn.py TIRNANOG.TAP
 TNN_TAP=TIRNANOG.TAP pytest      # also runs the extractor test
 ```
 
+## Road network from the printed map
+
+The printed map is a perspective view of a square grid. `tools/extract_roads.py`
+rectifies it (vanishing points of the two road families sent to infinity),
+detects roads with a matched filter for "bright core between two pen
+outlines", removes label scrolls, snaps junctions and finds the coloured
+door dots. `tools/map_to_world.py` turns that into a playable world file.
+
+```bash
+python tools/extract_roads.py tirmap.jpg            # -> .tnn_cache/roads_from_map.json + overlay
+python tools/map_to_world.py .tnn_cache/roads_from_map.json
+python -m tirnanog --map .tnn_cache/original_map_world.json
+```
+
+Current quality on the Crash map scan: 237 segments, 174 in the main
+connected network; 21 of roughly 60 door dots found. Known gaps: some short
+roads in the pale south, spurious bits on label scrolls, numbered portals
+not yet linked to their destinations. Check `.tnn_cache/roads_overlay.jpg`.
+
 ## Combat models
 
 `--combat rpg` (default): an Elo-style rating that every victory raises,

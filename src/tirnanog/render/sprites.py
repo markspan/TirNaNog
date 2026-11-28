@@ -166,6 +166,24 @@ def _rock_wall(_: int) -> pygame.Surface:
     return s
 
 
+@painter("door_cave")
+def _door_cave(_: int) -> pygame.Surface:
+    """Cave mouth marker (red dot on the printed map)."""
+    s = _surf(18, 26)
+    pygame.draw.ellipse(s, INK, (0, 0, 18, 40), 1)
+    pygame.draw.ellipse(s, INK, (4, 8, 10, 30))
+    return s
+
+
+@painter("door_tunnel")
+def _door_tunnel(_: int) -> pygame.Surface:
+    """Tunnel or transport marker (green dot on the printed map)."""
+    s = _surf(16, 22)
+    pygame.draw.rect(s, INK, (0, 2, 16, 20), 1)
+    pygame.draw.rect(s, INK, (4, 8, 8, 14))
+    return s
+
+
 def _icon(color: str, shape: Callable[[pygame.Surface, tuple], None]) -> Painter:
     def paint(_: int) -> pygame.Surface:
         s = _surf(12, 12)
