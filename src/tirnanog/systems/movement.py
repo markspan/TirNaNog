@@ -1,0 +1,107 @@
+"""Hero movement, camera rotation and door handling.
+
+Rules reproduced from the original manual:
+
+* the hero only walks left/right on screen, i.e. along ``camera.right``;
+* rotating the camera by 90 degrees is how you turn at a junction;
+* a door must be on your path and is entered by rotating so the doorway
+  is directly left or right, then walking into it.
+
+Because movement is continuous, hitting a junction exactly is impossible
+by hand. Rotating therefore snaps the hero onto a node within
+``JUNCTION_SNAP`` units, which is what makes turning feel natural.
+"""
+
+from __future__ import annotations
+
+from .. import config
+from ..events import DoorEntered, EventBus, Message
+from ..geometry import Facing, Vec2
+from ..world.model import World
+from ..world.paths import EPS, PathNetwork
+
+JUNCTION_SNAP = 0.4
+
+
+def step_along(net: PathNetwork, pos: Vec2, direction: Facing, distance: float,
+               stop_at_nodes: bool = False) -> tuple[Vec2, float]:
+    """Move up to ``distance`` along ``direction``, staying on the network.
+
+    Returns the new position and the distance actually travelled. With
+    ``stop_at_nodes`` the walker halts on the next node, letting AI decide
+    where to go at every junction.
+    """
+    limit = (net.distance_to_next_node(pos, direction) if stop_at_nodes
+             else net.travel_limit(pos, direction))
+    travelled = min(distance, limit)
+    if travelled <= EPS:
+        return pos, 0.0
+    return (pos + direction.vector * travelled).snapped(), travelled
+
+
+class MovementSystem:
+    """Applies player intent to the hero."""
+
+    def __init__(self, world: World, bus: EventBus) -> None:
+        self.world = world
+        self.bus = bus
+        self._last_bump: str | None = None
+
+    # ----------------------------------------------------------- camera
+    def rotate_camera(self, quarter_turns: int) -> None:
+        hero = self.world.hero
+        node = self.world.paths.nearest_node(hero.pos, JUNCTION_SNAP)
+        if node is not None:
+            hero.pos = node
+        hero.camera = hero.camera.rotated(quarter_turns)
+        # Keep the hero's sprite facing consistent with the new screen axis.
+        if hero.heading not in (hero.camera.right, hero.camera.left):
+            hero.heading = hero.camera.right
+
+    # ----------------------------------------------------------- walking
+    def update(self, dt: float, screen_dir: int) -> None:
+        """Walk the hero. ``screen_dir`` is -1 (left), 0 (idle) or +1 (right)."""
+        hero = self.world.hero
+        if screen_dir == 0 and hero.autorun:
+            screen_dir = hero.screen_dir
+        if screen_dir == 0:
+            hero.walking = False
+            return
+
+        direction = hero.camera.right if screen_dir > 0 else hero.camera.left
+        hero.heading = direction
+        new_pos, moved = step_along(self.world.paths, hero.pos, direction,
+                                    config.HERO_SPEED * dt)
+        hero.walking = moved > 0
+        if moved > 0:
+            hero.pos = new_pos
+            hero.anim_t += dt
+            self._last_bump = None
+            self._check_door_entry(direction)
+        else:
+            self._bump_locked_door(direction)
+
+    def _check_door_entry(self, direction: Facing) -> None:
+        hero = self.world.hero
+        for door in self.world.doors.values():
+            if (not door.locked and door.direction == direction
+                    and hero.pos.distance(door.end) < 1e-3):
+                hero.pos = door.target
+                hero.camera = door.target_facing
+                hero.heading = door.target_facing.right
+                self.bus.publish(DoorEntered(door.id))
+                return
+
+    def _bump_locked_door(self, direction: Facing) -> None:
+        """Walking into a locked door: open it if we carry its key."""
+        hero = self.world.hero
+        for door in self.world.door_at(hero.pos):
+            if not (door.locked and door.direction == direction):
+                continue
+            if door.key in hero.pockets:
+                door.locked = False
+                self.world.invalidate_paths()
+                self.bus.publish(Message("THE DOOR OPENS"))
+            elif self._last_bump != door.id:
+                self.bus.publish(Message("THE DOOR IS LOCKED"))
+            self._last_bump = door.id

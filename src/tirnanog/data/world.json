@@ -1,0 +1,71 @@
+{
+  "gateway": {"pos": [0, 0], "facing": "N"},
+  "altar": [0, 0],
+  "seal_tag": "seal",
+
+  "paths": [
+    [[-20, 0], [20, 0]],
+    [[10, -12], [10, 12]],
+    [[-10, 0], [-10, 15]],
+    [[-10, 12], [10, 12]],
+    [[10, -12], [20, -12]],
+    [[100, 0], [112, 0]],
+    [[200, 0], [206, 0]]
+  ],
+
+  "regions": [
+    {"name": "The Gateway",      "rect": [-2, -1, 2, 1]},
+    {"name": "Cave of Echoes",   "rect": [99, -1, 113, 1]},
+    {"name": "Sealed Vault",     "rect": [199, -1, 207, 1]},
+    {"name": "Western Wood",     "rect": [-12, 1, -8, 16]},
+    {"name": "Northern Road",    "rect": [-10, 11, 10, 13]},
+    {"name": "Eastern Marsh",    "rect": [9, -13, 21, -1]},
+    {"name": "Plain of Mag Mell", "rect": [-21, -2, 21, 2]}
+  ],
+
+  "props": [
+    {"kind": "standing_stone", "pos": [-1.5, 1.5], "scale": 1.2},
+    {"kind": "standing_stone", "pos": [1.5, 1.5], "scale": 1.2},
+    {"kind": "altar", "pos": [0, 0.8]},
+    {"kind": "hut", "pos": [5, 0.6]},
+    {"kind": "cave_mouth", "pos": [20.9, -12]},
+    {"kind": "rock_wall", "pos": [106, 1.5], "scale": 2.0}
+  ],
+
+  "scatter": [
+    {"kind": "tree",  "rect": [-20, -10, 9, 16], "count": 70, "seed": 7},
+    {"kind": "tree",  "rect": [11, 0, 21, 14],   "count": 20, "seed": 11},
+    {"kind": "reeds", "rect": [11, -14, 21, -1], "count": 30, "seed": 3},
+    {"kind": "stone", "rect": [-20, -6, 20, 6],  "count": 25, "seed": 5}
+  ],
+
+  "items": [
+    {"id": "sword",     "name": "SWORD",      "pos": [8, 12],   "attack": 4, "sprite": "sword"},
+    {"id": "spear",     "name": "SPEAR",      "pos": [-5, 12],  "attack": 3, "sprite": "spear"},
+    {"id": "shield",    "name": "SHIELD",     "pos": [10, -6],  "defence": 3, "sprite": "shield"},
+    {"id": "iron_key",  "name": "IRON KEY",   "pos": [-10, 15], "sprite": "key"},
+    {"id": "honeycomb", "name": "HONEYCOMB",  "pos": [10, -11], "sprite": "food"},
+    {"id": "seal_1", "name": "SEAL PIECE", "pos": [-18, 0],  "tags": ["seal"], "sprite": "seal"},
+    {"id": "seal_2", "name": "SEAL PIECE", "pos": [111, 0],  "tags": ["seal"], "sprite": "seal"},
+    {"id": "seal_3", "name": "SEAL PIECE", "holder": "harper", "tags": ["seal"], "sprite": "seal"},
+    {"id": "seal_4", "name": "SEAL PIECE", "pos": [205, 0],  "tags": ["seal"], "sprite": "seal"}
+  ],
+
+  "creatures": [
+    {"id": "sidhe_1", "name": "SIDHE", "pos": [-15, 0], "heading": "E", "strength": 2},
+    {"id": "sidhe_2", "name": "SIDHE", "pos": [10, 6],  "heading": "N", "strength": 3},
+    {"id": "sidhe_3", "name": "SIDHE", "pos": [106, 0], "heading": "W", "strength": 4, "sight": 7},
+    {"id": "harper",  "name": "HARPER", "pos": [-10, 8], "heading": "N",
+     "hostile": false, "speed": 0.6, "sprite": "harper",
+     "wants": "honeycomb", "gives": "seal_3",
+     "says": "SWEETNESS FOR A SONG, HERO"}
+  ],
+
+  "doors": [
+    {"id": "hut_in",    "pos": [5, 0],    "direction": "N", "target": [100, 0], "target_facing": "N", "visible": false},
+    {"id": "hut_out",   "pos": [100, 0],  "direction": "W", "target": [5, 0],   "target_facing": "N"},
+    {"id": "vault_in",  "pos": [20, -12], "direction": "E", "target": [200, 0], "target_facing": "N",
+     "key": "iron_key", "locked": true},
+    {"id": "vault_out", "pos": [200, 0],  "direction": "W", "target": [20, -12], "target_facing": "N"}
+  ]
+}
