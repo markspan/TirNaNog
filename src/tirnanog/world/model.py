@@ -112,17 +112,24 @@ class Door:
     camera so the stub runs left/right and walking to its end enters the
     door, which is how the original works. A locked door has no stub until
     the hero arrives carrying ``key``.
+
+    On the other side the hero keeps walking the same way on screen, as in
+    the original (0x8B02): ``target_facing`` is the camera for a hero who
+    walked in going right (turned round for left). Without it the camera is
+    kept and the hero walks on along ``exit_heading`` (default: the door's
+    own direction), for example down a cave corridor.
     """
 
     id: str
     pos: Vec2
     direction: Facing
     target: Vec2
-    target_facing: Facing
+    target_facing: Facing | None = None   # camera on arrival when walking right
     key: str | None = None
     locked: bool = False
     visible: bool = True
     symbol: str = ""            # glyph painted on the door (B, X, *, ...)
+    exit_heading: Facing | None = None    # without target_facing: walk on this way
 
     @property
     def end(self) -> Vec2:

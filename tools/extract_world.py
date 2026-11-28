@@ -58,6 +58,7 @@ PASSAGE_END = {2: 0x62, 3: 0x46, 4: 0x6F}   # 0xC4/0x8C/0xDE halved
 # object. Until that code is decoded they become plain objects in place.
 ACTION_OBJECTS = {0x6F: "half torc", 0x7E: "scroll", 0x7F: "thing", 0x92: "stone of fal"}
 CAVE_ROAD = (50, 50, 98)     # cave template: axis, start, end (half values)
+ROOM_ROCK = (0x48, 0x47, 0xC8)   # template rows 0x8976/0x898B: rock with a door in slot 1
 COMPASS = "NESW"
 DIRS = [(0, 1), (1, 0), (0, -1), (-1, 0)]   # N E S W as (dx, dy), y north
 
@@ -313,11 +314,25 @@ def build(mem: Memory) -> tuple[dict, dict]:
         add_roads(f, a["ew"], a["ns"])
         add_items(objects(mem, a["objects_slot"]), f)
 
+    world["scenery"] = []
+
+    def room_rock(room: Frame, name: str, u: float, door_id: str, side_local: int,
+                  door_u: float) -> None:
+        """The rock with a door that closes a cave or passage (template rows
+        at 0x8976 and 0x898B: 48 47 C8, door 0x40 in slot 1)."""
+        world["scenery"].append({"area": name.upper(), "pos": room(u, CAVE_ROAD[0]), "half": 1.0,
+                                 "items": list(ROOM_ROCK),
+                                 "doors": [{"item": 1, "facing": room.facing(side_local),
+                                            "bitmap": 0x40, "door": door_id, "lock": 0,
+                                            "at": room(door_u, CAVE_ROAD[0])}]})
+
     # Doors. Caves and passages get generated rooms in a strip further south.
     room_row = [0]
 
-    def new_room(length_end: int, name: str, style: dict) -> Frame:
-        f = Frame((room_row[0] * 80.0, -5 * AREA_RAW), 0)
+    def new_room(length_end: int, name: str, style: dict, along: str) -> Frame:
+        """A corridor (local +u) running ``along`` that compass direction, so
+        the camera can stay as it was when the hero walks in (0x8BDA)."""
+        f = Frame((room_row[0] * 80.0, -5 * AREA_RAW), (COMPASS.index(along) - 1) & 3)
         room_row[0] += 1
         world["paths"].append([f(CAVE_ROAD[1], CAVE_ROAD[0]), f(length_end, CAVE_ROAD[0])])
         add_region(name, f, CAVE_ROAD[1] - 2, CAVE_ROAD[0] - 2, length_end + 2, CAVE_ROAD[0] + 2,
@@ -329,7 +344,6 @@ def build(mem: Memory) -> tuple[dict, dict]:
     # it. A passage ends in the area named by the far record's byte 6, or
     # (when that is 0) in the area it was entered from (0x8C87..0x8C9F).
     by_addr = {(n, e["addr"]): e for n, lst in all_exits.items() for e in lst}
-    passages_done: set[tuple[int, int]] = set()
 
     snaps: list[float] = []
 
@@ -338,9 +352,11 @@ def build(mem: Memory) -> tuple[dict, dict]:
         snaps.append(dist)
         return frames[n](su, sv)
 
-    def door(did, f, e, target, target_facing, extra=None) -> None:
+    def door(did, f, e, target, target_facing=None, extra=None) -> None:
         d = {"id": did, "pos": at(e["n"], e["u"], e["v"]), "direction": f.facing(e["side"]),
-             "target": target, "target_facing": target_facing}
+             "target": target}
+        if target_facing:
+            d["target_facing"] = target_facing
         if e["lock"]:
             d["locked"], d["lock_gfx"] = True, e["lock"]   # resolved below
         if e["flags"] & 0x80:
@@ -351,8 +367,9 @@ def build(mem: Memory) -> tuple[dict, dict]:
     for n, lst in all_exits.items():
         for e in lst:
             e["n"] = n
-    for n, lst in all_exits.items():
-        f = frames[n]
+    order = [START_AREA] + [k for k in all_exits if k != START_AREA]
+    for n in order:
+        f, lst = frames[n], all_exits[n]
         for e in lst:
             did = f"{slug(areas[n]['name'])}_{e['addr']:04x}"
             if e["type"] == 0 and e["target"] in frames:
@@ -363,44 +380,43 @@ def build(mem: Memory) -> tuple[dict, dict]:
                 # Cave rooms take their colours from the exit (0x8C7B).
                 room = new_room(CAVE_ROAD[2], f"cave in {areas[n]['name']}",
                                 {"bg": 2 if e["facing"] >= 2 else 1,
-                                 "sky": e["target"], "ground": e["to_v"]})
-                door(did, f, e, room(CAVE_ROAD[1] + 1, CAVE_ROAD[0]), "N")
+                                 "sky": e["target"], "ground": e["to_v"]}, f.facing(e["side"]))
+                door(did, f, e, room(CAVE_ROAD[1] + 1, CAVE_ROAD[0]))
                 world["doors"].append({"id": did + "_out", "pos": room(CAVE_ROAD[1], CAVE_ROAD[0]),
-                                       "direction": "W", "target": at(n, e["u"], e["v"]),
-                                       "target_facing": f.facing(e["side"])})
+                                       "direction": room.facing(3), "target": at(n, e["u"], e["v"])})
+                room_rock(room, f"cave in {areas[n]['name']}", CAVE_ROAD[1] - 5, did + "_out", 3,
+                          CAVE_ROAD[1] - 2)
                 base = CAVE_LISTS if e["only_area"] else areas[n]["objects_slot"]
-                add_items(objects(mem, base + 2 * e["to_u"]), room)
-            elif e["type"] in PASSAGE_END and (n, e["addr"]) not in passages_done:
+                add_items(objects(mem, base + 2 * (e["to_u"] & 0x7F)), room)   # bit 7 dropped (0x8B90)
+            elif e["type"] in PASSAGE_END:
+                # The game builds the passage afresh from the end you enter
+                # (0x8BFC): you start at a rock whose door leads back, walk
+                # straight on in the same direction, and leave by the far
+                # rock. Its objects come from the record you entered by.
                 on = mem.b(e["link"] + 6) or n
                 other = by_addr.get((on, e["link"]))
-                end = PASSAGE_END[e["type"]]
-                room = new_room(end, "passage", {"bg": 2, "sky": e["target"], "ground": e["to_v"]})
-                door(did, f, e, room(CAVE_ROAD[1] + 1, CAVE_ROAD[0]), "N")
-                world["doors"].append({"id": did + "_w", "pos": room(CAVE_ROAD[1], CAVE_ROAD[0]),
-                                       "direction": "W", "target": at(n, e["u"], e["v"]),
-                                       "target_facing": f.facing(e["side"])})
-                passages_done.add((n, e["addr"]))
-                # Objects lying in the passage: list chosen by the exit you
-                # enter through, like a cave's (0x8C50).
-                for rec, area_n in ((e, n),) + (((other, on),) if other else ()):
-                    base = CAVE_LISTS if rec["only_area"] else areas[area_n]["objects_slot"]
-                    add_items([o for o in objects(mem, base + 2 * rec["to_u"])
-                               if o["addr"] not in placed_objects], room)
-                if other:
-                    oe = other
-                    of = frames[on]
-                    passages_done.add((on, oe["addr"]))
-                    odid = f"{slug(areas[on]['name'])}_{oe['addr']:04x}"
-                    door(odid, of, oe, room(end - 1, CAVE_ROAD[0]), "N")
-                    world["doors"].append({"id": odid + "_e", "pos": room(end, CAVE_ROAD[0]),
-                                           "direction": "E", "target": at(on, oe["u"], oe["v"]),
-                                           "target_facing": of.facing(oe["side"])})
-                else:
+                if other is None:
                     report["notes"].append(f"passage {did} links to unknown record {e['link']:04x}")
+                    continue
+                end = PASSAGE_END[e["type"]]
+                room = new_room(end, "passage", {"bg": 2, "sky": e["target"], "ground": e["to_v"]},
+                                f.facing(e["side"]))
+                door(did, f, e, room(CAVE_ROAD[1] + 1, CAVE_ROAD[0]))
+                world["doors"].append({"id": did + "_back", "pos": room(CAVE_ROAD[1], CAVE_ROAD[0]),
+                                       "direction": room.facing(3), "target": at(n, e["u"], e["v"])})
+                room_rock(room, "passage", CAVE_ROAD[1] - 5, did + "_back", 3, CAVE_ROAD[1] - 2)
+                of = frames[on]
+                world["doors"].append({"id": did + "_through", "pos": room(end, CAVE_ROAD[0]),
+                                       "direction": room.facing(1),
+                                       "target": at(on, other["u"], other["v"]),
+                                       "exit_heading": of.facing(other["side"] + 2)})
+                room_rock(room, "passage", end + 5, did + "_through", 1, end + 2)
+                # Both ends may name the same list (bit 7 is dropped, 0x8C50); the
+                # start area is processed first, so shared objects lie on its side.
+                base = CAVE_LISTS if e["only_area"] else areas[n]["objects_slot"]
+                add_items(objects(mem, base + 2 * (e["to_u"] & 0x7F)), room)
             elif e["type"] not in PASSAGE_END:
                 report["notes"].append(f"exit {did} type {e['type']} target {e['target']} skipped")
-
-    world["scenery"] = []
 
     def add_scenery(n: int) -> None:
         """Scenery strings with their door slots, and single bitmaps."""

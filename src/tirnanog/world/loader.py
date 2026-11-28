@@ -19,8 +19,8 @@ added without touching the engine. Schema (all coordinates in world units):
       "creatures": [{"id", "name", "pos", "heading", "hostile", "rating",
                      "sight", "speed", "wants", "gives", "says", "sprite",
                      "tags": [...], "guard"}],
-      "doors":   [{"id", "pos", "direction", "target", "target_facing",
-                   "key", "locked", "visible", "symbol"}],
+      "doors":   [{"id", "pos", "direction", "target", "target_facing"?,
+                   "exit_heading"?, "key", "locked", "visible", "symbol"}],
       "scenery": [{"area", "pos", "half", "items", "doors"} | {"area", "pos", "bitmap", "flip"}],
       "rules":   [{"id", "on", "item", "at" | "near", "radius",
                    "requires_items", "requires_flags", "consume", "reveal",
@@ -111,7 +111,8 @@ def world_from_dict(data: dict[str, Any]) -> World:
             id=d["id"], pos=Vec2.from_seq(d["pos"]),
             direction=Facing.parse(d["direction"]),
             target=Vec2.from_seq(d["target"]),
-            target_facing=Facing.parse(d["target_facing"]),
+            target_facing=Facing.parse(d["target_facing"]) if d.get("target_facing") else None,
+            exit_heading=Facing.parse(d["exit_heading"]) if d.get("exit_heading") else None,
             key=d.get("key"), locked=d.get("locked", False),
             visible=d.get("visible", True), symbol=d.get("symbol", ""))
 

@@ -106,9 +106,16 @@ class MovementSystem:
         for door in self.world.doors.values():
             if (not door.locked and door.direction == direction
                     and hero.pos.distance(door.end) < 1e-3):
+                # Keep walking the same way on screen (0x8B02).
+                right = hero.heading == hero.camera.right
                 hero.pos = door.target
-                hero.camera = door.target_facing
-                hero.heading = door.target_facing.right
+                if door.target_facing is not None:
+                    cam = door.target_facing if right else door.target_facing.rotated(2)
+                    hero.camera, hero.heading = cam, (cam.right if right else cam.left)
+                else:
+                    heading = door.exit_heading or door.direction
+                    hero.camera = heading.left if right else heading.right
+                    hero.heading = heading
                 self.bus.publish(DoorEntered(door.id))
                 return
 

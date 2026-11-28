@@ -122,7 +122,9 @@ one-bit picture with Spectrum colour cells, sky and horizon by compass
 point, the road as dotted edges with junction wedges, hedges and rocks with
 their doors (and the key letters on them), objects and the masked hero.
 It was checked against screenshots of the original running headless in
-SkoolKit (`tools/re/specharness.py`). Other maps keep the perspective
+SkoolKit (`tools/re/specharness.py`), including the backdrop animation
+(drifting clouds, flapping birds, volcano smoke, parallax grass edge) and
+how doors keep you walking the same way on screen. Other maps keep the perspective
 renderer. The status panel uses the game's own font (`charset.png`)
 whenever it has been extracted.
 

@@ -85,6 +85,19 @@ then 12-byte exit records; a 0 first byte ends the list.
 ```
 
 * Exit check (0x89E0) compares only the along-road coordinate (+/-12).
+  You turn so the doorway is on your left or right and walk into it.
+* Orientation (0x8B02, checked in the emulator): you keep walking the same
+  way on screen. Area doors: camera = byte 10 - 1 if you walked in going
+  right, + 1 if going left, so you head along byte 10 either way. Caves and
+  passages keep the true camera: the room's compass offset is set so the
+  corridor continues in the direction you walked in (0x8BDA).
+* A passage is built from the end you enter (template rows 0x8976/0x898B):
+  a rock with a door back where you came from, the corridor, a rock with
+  the door out. Its objects come from the entry record, list index & 0x7F
+  (0x8C50 doubles it and drops the high byte); both ends of the Altar's
+  passage name list 1 (the Axe).
+* Arriving through a door you stand off the road in front of it (the game
+  has no path there) and walk out onto the road.
 * Cave objects: slot = (+6 ? 0xEF55 : area slot) + 2 * byte 9.
 * Passages are a single road of 196, 140 or 222 units (types 2, 3, 4).
 * Tir Falamh (index 17) is special-cased on entry (0x8AC2): its exit is
@@ -137,6 +150,13 @@ along the road is 4 pixels; there is no perspective.
   The first/last slot shows the side-on door (bitmap + 1) when the camera
   looks along the block and the door is within 4 units of the road.
 * Objects on the road are drawn within 4 units; the hero is masked.
+* Animation (0x7BDF, every frame, open land only): facing east/west the
+  cloud strip at y=8 rotates 1 px per frame (left facing east); facing
+  north the birds alternate DE/DF at (96, 16) every other frame; facing
+  south the volcano smoke cycles D7-DA at (128, 0). Walking (0x5ECF)
+  rotates the stage 4 px per map unit, the grass edge at y=48 by 1 px
+  (parallax), indoors the ragged edge by 4 px. A full redraw (turning,
+  new area) resets every layer.
 
 ## Action scenery
 
@@ -167,9 +187,25 @@ extractor places those four as ordinary objects tagged `from_action`.
 
 * Creature table and behaviour (per-area list at area +11; POKEs hint at
   0x85BA and 0x83BF for Sidhe).
-* The action routines (0xDF82.. jump table, 0x7663 list), and whether some
-  corner-layout roads in Forest of Cern, Dun Dhomnuil, An Lin and Ceardach
-  Calum are reached by a transport the extractor does not see yet.
+* The action routines (0xDF82.. jump table, 0x7663 list).
+
+## Roads nobody can reach (checked in the original)
+
+Areas that share a road table keep the table's roads even where they lead
+nowhere. In Forest of Cern, Dun Dhomnuil and An Lin (corner table) a
+lower-left piece (the long road at v=210 with u=57/87) and a small piece at
+the right edge (v=173/207, u=197) are not joined to the rest; in the
+overworld corners they are joined by area-only roads that run off the area
+edge. Tir Clachan has the edge table's road v=75 (u 145-230), which in
+Plain of Lies is The Row with its hidden door. Running the original
+(`tools/re/exits.py`, which calls the game's screen update at every 2 half
+units and camera direction) shows no exit offered anywhere on these
+pieces, and every door into these areas arrives beside piece A: the hero
+lands off-road in front of the door (no path, exit registered) and walks
+8 units out onto the nearest road. So they are unreachable in the original
+too; the stage renderer never draws them (only the hero's road and the
+wedges where roads cross it). Ceardach Calum's lower-left piece does have
+two tunnel doors and is reachable.
 * The action table (drops, trades, digs, the seal) and scenery art.
 * Meaning of area bytes +15, +22, +24 and of `attr` bits beyond the above.
 
@@ -179,6 +215,7 @@ extractor places those four as ordinary objects tagged `from_action`.
 * `tools/extract_world.py`: TAP -> playable world (roads, objects, doors,
   cave and passage rooms) plus a report and an optional map drawing.
 * `tools/extract_gfx.py`: TAP -> sprite sheets and `manifest.json`.
+* `tools/re/exits.py`: which exits the original offers along given roads.
 * `tools/re/specharness.py`: headless Spectrum on SkoolKit's C simulator:
   hold keys for N frames, screenshot, and trace memory reads on the Python
   core. Requires `pip install skoolkit`.

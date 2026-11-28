@@ -6,7 +6,9 @@ screen is built the way the game builds it (see docs/reverse-engineering.md):
 
 * a one-bit picture plus one ink/paper colour per 8 x 8 cell;
 * rows 0-63: sky colours by compass point, horizon strip, clouds, grass
-  edge (open land) or a ragged edge in the area's colours (interiors);
+  edge (open land) or a ragged edge in the area's colours (interiors),
+  animated as in the game: drifting clouds, flapping birds, volcano smoke,
+  and the edge strip scrolling slower than the stage (parallax);
 * rows 64-127, the stage: no perspective. Along the hero's road one map
   unit is 4 pixels (32 per world unit). The road is two dotted edge
   bitmaps; side roads are wedges; scenery near the road stands on the far
@@ -92,6 +94,15 @@ class StageRenderer:
         self.bmp = Bitmaps(asset_dir)
         self.bits = pygame.Surface((W, H))
         self._roads: tuple[int, PathNetwork] | None = None
+        # Backdrop animation (0x7BDF, called once per frame) and parallax.
+        # The game redraws every layer from 0 when the whole screen is
+        # rebuilt (turning, new area); after that the grass edge scrolls
+        # 1 px per map unit walked (4 px indoors), the clouds drift 1 px
+        # per frame facing east or west, the birds flap, the smoke curls.
+        self.frame = 0
+        self._view: tuple | None = None
+        self._along0 = 0.0
+        self._clouds = 0
 
     # ------------------------------------------------------------ helpers
     def _net(self, world: World) -> PathNetwork:
@@ -118,6 +129,14 @@ class StageRenderer:
         region = world.region_at(hero.pos)
         style = (region.style if region and region.style else {"bg": 0})
         self.bits.fill((0, 0, 0))
+        self.frame += 1
+        along = hero.pos.dot(cam.right.vector)
+        view = (cam, region.name if region else None)
+        if view != self._view:                   # full redraw: layers back to 0
+            self._view, self._along0, self._clouds = view, along, 0
+        elif cam in (Facing.EAST, Facing.WEST):
+            self._clouds += -1 if cam == Facing.EAST else 1
+        self._walked = along - self._along0
         attrs = self._backdrop(style, cam)
         self._stage(world, region, cam)
         self._colourise(surface, attrs)
@@ -129,23 +148,34 @@ class StageRenderer:
         c = int(cam)
         if bg == 0:
             attrs = self.bmp.sky[8 * c:8 * c + 8] + [OPEN_LAND_GROUND] * (rows - 8)
-            self._blit(self.bmp.get(0xD1), 0, 48)                   # grass edge
+            self._wrapped(0xD1, -self._walked * UNIT, 48)          # grass edge: 1 px/unit
             horizon = 0xD2 + c
             y = 24
             if horizon == 0xD4:
-                self._blit(self.bmp.get(0xAD), 128, 24)
+                self._blit(self.bmp.get(0xAD), 128, 24)              # the volcano
+                self._blit(self.bmp.get(0xD7 + (self.frame // 2) % 4), 128, 0)   # its smoke
                 y = 32
             self._blit(self.bmp.get(horizon), 0, y)
             if horizon == 0xD2:
-                self._blit(self.bmp.get(0xD6), 64, 16)              # birds over the castle
+                self._blit(self.bmp.get(0xD6), 64, 16)
+                self._blit(self.bmp.get(0xDE + (self.frame // 2) % 2), 96, 16)  # birds flap
             if c & 1:
-                self._blit(self.bmp.get(0xCF), 0, 8)                # clouds
+                self._wrapped(0xCF, self._clouds, 8)                 # drifting clouds
             return attrs
         sky, ground = style.get("sky", 0), style.get("ground", 0x28)
         edge_row = 5 if bg == 1 else 7
         mixed = (ground & 0xF8) | ((sky >> 3) & 7)
-        self._blit(self.bmp.get(0xD1), 0, 8 * edge_row)
+        self._wrapped(0xD1, -self._walked * PX, 8 * edge_row)       # 4 px/unit indoors
         return [sky] * edge_row + [mixed] + [ground] * (rows - edge_row - 1)
+
+    def _wrapped(self, index: int, offset: float, y: int) -> None:
+        """A full-width strip scrolled horizontally with wrap-around."""
+        surf = self.bmp.get(index)
+        if surf is None:
+            return
+        x = round(offset) % surf.get_width()
+        self._blit(surf, x, y)
+        self._blit(surf, x - surf.get_width(), y)
 
     def _colourise(self, surface: pygame.Surface, attrs: list[int]) -> None:
         ink = pygame.Surface((W, H))
@@ -183,10 +213,13 @@ class StageRenderer:
         pos = world.hero.pos
         horizontal = abs(right.x) > 0.5
         span = net._interval_at(pos, horizontal)
-        if span is None:
-            return
         sign = right.x + right.y                     # +1 if "right" points up the axis
-        lo, hi = sorted((span[0] * sign, span[1] * sign))
+        if span is None:
+            # Standing across a road (e.g. just out of a door): no edges,
+            # only the wedges of the road under the hero's feet.
+            lo = hi = ha
+        else:
+            lo, hi = sorted((span[0] * sign, span[1] * sign))
         # Side roads crossing ours: wedges where they lead in or out.
         wedges_in, wedges_out = [], []
         for seg in net.segments:
@@ -202,13 +235,14 @@ class StageRenderer:
                 wedges_in.append(a_pos)
             if hp - f0 > 0.5 + 1e-6:
                 wedges_out.append(a_pos)
-        self._edge(EDGE_NEAR, NEAR_EDGE, lo, hi, wedges_out, WEDGE_OUT, sx)
-        self._edge(EDGE_FAR, FAR_EDGE, lo + 0.25, hi - 0.25, wedges_in, WEDGE_IN, sx)
+        if span is not None:
+            self._edge(EDGE_NEAR, NEAR_EDGE, lo, hi, wedges_out, WEDGE_OUT, sx)
+            self._edge(EDGE_FAR, FAR_EDGE, lo + 0.25, hi - 0.25, wedges_in, WEDGE_IN, sx)
         for a in wedges_in:
             self._blit_bottom(WEDGE_IN, sx(a), STAGE_Y + 48)
         for a in wedges_out:
             self._blit_bottom(WEDGE_OUT, sx(a), STAGE_Y + 64)
-        for end in (lo, hi):
+        for end in ((lo, hi) if span is not None else ()):
             if not any(abs(end - a) < 0.6 for a in wedges_in + wedges_out):
                 self._blit_bottom(ROAD_END, sx(end), STAGE_Y + 56)
 
