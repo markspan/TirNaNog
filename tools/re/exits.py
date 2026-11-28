@@ -26,7 +26,9 @@ NO_PATH = 0x5E5A
 
 
 class Probe:
+    """A booted game to run the original's own screen update in."""
     def __init__(self, z80: str) -> None:
+        """Boot the snapshot and start a game."""
         self.s: Spectrum = from_z80(z80)
         for frames, keys in ((150, ""), (20, "1"), (100, "")):   # boot, start a game
             self.s.run(frames, keys)
@@ -34,12 +36,15 @@ class Probe:
         self.regs = self.s.sim.registers
 
     def _w16(self, a: int, v: int) -> None:
+        """Write the word ``v`` at ``a``."""
         self.m[a], self.m[a + 1] = v & 0xFF, v >> 8
 
     def _r16(self, a: int) -> int:
+        """The word at ``a``."""
         return self.m[a] | self.m[a + 1] << 8
 
     def _call(self, addr: int) -> None:
+        """Call the game's routine at ``addr`` and run until it returns."""
         regs, m = self.regs, self.m
         ret, sp = regs[24], (regs[12] - 2) & 0xFFFF
         m[sp], m[sp + 1] = ret & 0xFF, ret >> 8
@@ -72,6 +77,7 @@ class Probe:
 
 
 def main() -> None:
+    """Sweep the roads named on the command line and print the exits."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("z80")
     ap.add_argument("area", type=int)

@@ -15,13 +15,16 @@ from .geometry import Facing, Vec2
 from .world.model import World
 
 FORMAT = 2
+"""Save file format version; older files are refused."""
 
 
 def _pos(v: Vec2 | None) -> list[float] | None:
+    """A position for JSON (None stays None)."""
     return v.to_list() if v is not None else None
 
 
 def snapshot(world: World) -> dict[str, Any]:
+    """Everything in ``world`` that can change, as JSON-ready data."""
     h = world.hero
     return {
         "format": FORMAT,
@@ -40,6 +43,7 @@ def snapshot(world: World) -> dict[str, Any]:
 
 
 def restore(world: World, data: dict[str, Any]) -> None:
+    """Put a :func:`snapshot` back into ``world`` (loaded from the same map)."""
     if data.get("format") != FORMAT:
         raise ValueError(f"Unsupported save format {data.get('format')!r}")
     h, hd = world.hero, data["hero"]
@@ -66,10 +70,12 @@ def restore(world: World, data: dict[str, Any]) -> None:
 
 
 def save_path(directory: Path, version: int) -> Path:
+    """The file of saved game number ``version``."""
     return directory / f"tirnanog_{version:02d}.json"
 
 
 def save_game(world: World, directory: Path, version: int = 1) -> Path:
+    """Write ``world`` as saved game ``version``; returns the file."""
     directory.mkdir(parents=True, exist_ok=True)
     path = save_path(directory, version)
     path.write_text(json.dumps(snapshot(world), indent=1), "utf-8")
@@ -77,4 +83,5 @@ def save_game(world: World, directory: Path, version: int = 1) -> Path:
 
 
 def load_game(world: World, directory: Path, version: int = 1) -> None:
+    """Restore saved game ``version`` into ``world``."""
     restore(world, json.loads(save_path(directory, version).read_text("utf-8")))

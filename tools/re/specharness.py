@@ -26,6 +26,7 @@ class Tracer:
 
     def __init__(self) -> None:
         # Attributes the C tracer interface expects (border, paging, AY).
+        """Start with no keys held and the state the C tracer expects."""
         self.keyboard = [0] * 8
         self.border = 7
         self.out7ffd = 0
@@ -34,6 +35,8 @@ class Tracer:
         self.outfe = 0
 
     def read_port(self, registers, port):
+        """Keyboard port read: the held keys of the half-rows the high
+        byte selects (bits low when pressed); other ports read 0xFF."""
         if port % 2 == 0:
             h, v, i = (port // 256) ^ 0xFF, 0x40, 0
             while h:
@@ -45,11 +48,15 @@ class Tracer:
         return 0xFF
 
     def write_port(self, registers, port, value, *_):
+        """Port writes (border, sound) are ignored."""
         pass
 
 
 class Spectrum:
+    """A 48K Spectrum running in SkoolKit's C simulator, with the game's
+    RAM loaded and the ROM paged in."""
     def __init__(self, ram: bytes, pc: int, sp: int) -> None:
+        """Load ``ram`` (48 KiB from 0x4000) and start at ``pc`` with stack ``sp``."""
         mem = bytearray(65536)
         mem[:16384] = read_bin_file(ROM48)
         mem[16384:] = ram
@@ -61,9 +68,11 @@ class Spectrum:
 
     @property
     def mem(self):
+        """The 64 KiB memory (ROM and RAM)."""
         return self.sim.memory
 
     def run(self, frames: int, keys: str = "") -> None:
+        """Run ``frames`` frames with ``keys`` held (characters of KEYMAP)."""
         kb = [0] * 8
         for k in keys:
             r, b = KEYMAP[k]
@@ -74,6 +83,7 @@ class Spectrum:
         self.sim.trace(regs[24], -1, 0, end, 1, None, self.exec_map, kb, None, None)
 
     def screenshot(self, path: str, scale: int = 2) -> None:
+        """Save the screen as a PNG, ``scale`` times enlarged."""
         m = self.mem
         surf = pygame.Surface((256, 192))
         for y in range(192):
@@ -109,10 +119,12 @@ class LoggingMemory(bytearray):
     """bytearray that records every read address (code fetches included)."""
 
     def __init__(self, data):
+        """Wrap ``data`` with a per-address read counter."""
         super().__init__(data)
         self.reads: dict[int, int] = {}
 
     def __getitem__(self, i):
+        """Read a byte, counting reads per address."""
         if isinstance(i, int):
             self.reads[i] = self.reads.get(i, 0) + 1
         return bytearray.__getitem__(self, i)

@@ -162,10 +162,57 @@ along the road is 4 pixels; there is no perspective.
 
 Scenery items with flag 0x40 are not drawn as pictures; they register an
 action from the table at 0x7663 (Oracle's rock C5, Olc weed 5F, Nathair 19,
-tablet 57, waterfall 54-56, Altar C4, faces B2, and 6F/7E/7F/92 which hand
-over an object: half torc, scroll, "thing", Stone of Fal). The Stone of Fal
-(gfx 0x92) opens the Glasmarsh/An Lin doors; until 0xDF88 is decoded the
-extractor places those four as ordinary objects tagged `from_action`.
+tablet 57, waterfall 54-56, Altar C4, faces B2, and 6F/7F/92/7E which hand
+over an object through the "treasure" routine 0xDF88 -> 0xF395). The four
+objects sit at 0xF34B, each a bitmap byte followed by an object record:
+half torc (attr 0), Calum's Hammer (attr 2), Stone of Fal (attr 2), oak
+leaf (attr 0). The Stone of Fal (gfx 0x92) opens the Glasmarsh/An Lin
+doors. Until 0xF395 is decoded the extractor places those four as
+ordinary objects tagged `from_action`.
+
+## Sidhe (read from the code, 0x82F6..0x85E0)
+
+Area +11 points at a 20-byte record; 0 means the area has no Sidhe. Only
+the record of the hero's current area ($DFEA) runs, so a Sidhe waits
+wherever it was while the hero is elsewhere, and never leaves its area
+(targets are clamped to 0x17..0xE9). Ceardach, Forest of Cern and Dun
+Dhomnuil share one record (0xE88A), Glasmarsh and Lava Flats another
+(0xE89E); the remake gives each area its own Sidhe. Areas without one:
+Altar, Tir Clachan, Badhelm, Stormbase, Cnoc Suil, An Lin, the Ice Cave,
+Tir Falamh, Ruad's Retreat, the Library, Badrig's Shrine.
+
+* Record: +2 direction (N E S W = 0..3, local), +5 N/S and +7 E/W
+  position in map units (twice the half values), +0A steps left, +0B
+  frame (0xB4..0xBA, one per step), +0D "sidhe!" shown, +0E carry mode,
+  +0F count-down (it does nothing and is not drawn until zero),
+  +12 the road it is on.
+* Moves one unit every other frame (the hero one a frame). With no steps
+  left it picks a road (0x8456): if it is on the hero's road it walks
+  straight at him; otherwise it walks to the nearest crossing road
+  (at least 5 units away) on the side of the hero, else on the other
+  side, and goes on from there. The remake turns onto the shortest road
+  route instead, which gets there the same way without dead ends.
+* Within 20 units on both axes it prints "sidhe!" once per approach
+  (0x8399). Within 6 units on both axes the hero dies (0x8400: death
+  mode $E003 = 1, drop everything, back to the Altar), unless he is
+  walking through a door. In the Forest of Cern carrying an object with
+  attribute bit 5 the Sidhe instead walks off to (0xB4, 0x180) and
+  restarts at (0xB6, 0xB8) (+0E). No object record has bit 5 set, so
+  this seems never to happen; the remake leaves it out.
+* The Sidhe code checks no other carried powers: invisibility and the
+  like do not stop it.
+* A thrust (hero frame 0x14) with carried weapon power ($DFCF, the sum of
+  attr & 3 over carried objects: 1 per weapon, 2 for Lugh's Spear, the
+  Cauldron, the Crystal, Calum's Hammer and the Stone of Fal) of 2 or more, on the same road and
+  within 3 units of the point 8 units ahead of the hero, sets the
+  count-down to 30 (0x826E): the Sidhe vanishes on the spot for 60
+  frames and then carries on from there. It cannot be killed.
+* It is drawn only when walking across the view on the hero's own road
+  line and within 36 units of him (0x859A).
+
+The remake follows these rules exactly (`systems/sidhe.py`): no
+odds and no shade for the Sidhe. The Elo model still applies to the
+creatures of the hand-made test map.
 
 ## Object records (confirmed structure, field meaning partly inferred)
 
@@ -185,8 +232,6 @@ extractor places those four as ordinary objects tagged `from_action`.
 
 ## Still unknown
 
-* Creature table and behaviour (per-area list at area +11; POKEs hint at
-  0x85BA and 0x83BF for Sidhe).
 * The action routines (0xDF82.. jump table, 0x7663 list).
 
 ## Roads nobody can reach (checked in the original)
@@ -212,6 +257,8 @@ two tunnel doors and is reachable.
 ## Tools
 
 * `tools/extract_tnn.py`: TAP -> JSON (locations, objects, texts).
+  The decoders behind these tools are in `src/tirnanog/original/`
+  (memory map in `addresses.py`, record readers in `records.py`).
 * `tools/extract_world.py`: TAP -> playable world (roads, objects, doors,
   cave and passage rooms) plus a report and an optional map drawing.
 * `tools/extract_gfx.py`: TAP -> sprite sheets and `manifest.json`.

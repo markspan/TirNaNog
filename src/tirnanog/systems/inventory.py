@@ -1,28 +1,34 @@
-"""Pockets: pick up, drop and select (max four objects, as in the original)."""
+"""Pockets: pick up, drop and select (four of them, as in the original)."""
 
 from __future__ import annotations
 
-from .. import config
+from ..config import DEFAULT, Settings
 from ..events import EventBus, ItemDropped, ItemPicked, Message
 from ..world.model import World
 
 
 class InventorySystem:
-    def __init__(self, world: World, bus: EventBus) -> None:
+    """Moves items between the ground and the hero's pockets."""
+
+    def __init__(self, world: World, bus: EventBus, settings: Settings = DEFAULT) -> None:
+        """Use the hero's reach and pocket count from ``settings``."""
         self.world = world
         self.bus = bus
+        self.rules = settings.hero
 
     def select(self, slot: int) -> None:
+        """Make pocket ``slot`` (0-based) the selected one, if it holds something."""
         hero = self.world.hero
         if slot < len(hero.pockets):
             hero.selected = slot
 
     def pick_up(self) -> None:
+        """Take the nearest item within reach, if there is room."""
         hero = self.world.hero
-        if len(hero.pockets) >= config.MAX_POCKETS:
+        if len(hero.pockets) >= self.rules.pockets:
             self.bus.publish(Message("YOUR POCKETS ARE FULL"))
             return
-        nearby = self.world.items_near(hero.pos, config.REACH)
+        nearby = self.world.items_near(hero.pos, self.rules.reach)
         if not nearby:
             self.bus.publish(Message("THERE IS NOTHING HERE"))
             return
@@ -35,6 +41,7 @@ class InventorySystem:
         self.bus.publish(Message(f"YOU TAKE THE {item.name}"))
 
     def drop(self) -> None:
+        """Drop the selected item where the hero stands."""
         hero = self.world.hero
         item_id = hero.selected_item()
         if item_id is None:
@@ -42,6 +49,7 @@ class InventorySystem:
         self.drop_item(item_id)
 
     def drop_item(self, item_id: str) -> None:
+        """Drop ``item_id`` from the pockets where the hero stands."""
         hero = self.world.hero
         item = self.world.items[item_id]
         hero.pockets.remove(item_id)
@@ -51,5 +59,6 @@ class InventorySystem:
         self.bus.publish(ItemDropped(item_id, hero.pos))
 
     def drop_all(self) -> None:
+        """Empty every pocket where the hero stands."""
         for item_id in list(self.world.hero.pockets):
             self.drop_item(item_id)

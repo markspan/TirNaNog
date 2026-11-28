@@ -15,31 +15,39 @@ built-in rule, so simple exchanges need no explicit rule entry.
 
 from __future__ import annotations
 
-from .. import config
+from ..config import DEFAULT, Settings
 from ..events import EventBus, ItemDropped, ItemPicked, Message, QuestCompleted
 from ..geometry import Vec2
 from ..world.model import Rule, World
 
 MAIN_QUEST = "seal_of_calum"
+"""Quest id whose completion wins the game."""
 
 
 class RuleSystem:
-    def __init__(self, world: World, bus: EventBus) -> None:
+    """Runs the world's rules whenever an item is dropped or picked up."""
+
+    def __init__(self, world: World, bus: EventBus, settings: Settings = DEFAULT) -> None:
+        """Subscribe to item drops and pick-ups on ``bus``."""
         self.world = world
         self.bus = bus
+        self.trade_reach = settings.creatures.trade_reach
         bus.subscribe(ItemDropped, self._on_drop)
         bus.subscribe(ItemPicked, self._on_pickup)
 
     # ------------------------------------------------------------ dispatch
     def _on_drop(self, ev: ItemDropped) -> None:
+        """A drop is first offered as a trade, then to the rules."""
         if self._trade(ev.item_id, ev.pos):
             return
         self._run("drop", ev.item_id, ev.pos)
 
     def _on_pickup(self, ev: ItemPicked) -> None:
+        """Run the pick-up rules at the hero's position."""
         self._run("pickup", ev.item_id, self.world.hero.pos)
 
     def _run(self, on: str, item_id: str, pos: Vec2) -> None:
+        """Apply the first matching ``on`` rule for ``item_id`` at ``pos``."""
         for rule in self.world.rules:
             if rule.on == on and rule.item == item_id and self._matches(rule, pos):
                 self._apply(rule, pos)
@@ -47,12 +55,14 @@ class RuleSystem:
 
     # ------------------------------------------------------------ matching
     def _anchor(self, rule: Rule) -> Vec2 | None:
+        """Where ``rule`` happens: its creature's position or its spot."""
         if rule.near is not None:
             c = self.world.creatures.get(rule.near)
             return c.pos if c else None
         return rule.at
 
     def _matches(self, rule: Rule, pos: Vec2) -> bool:
+        """True if ``rule`` applies to an event at ``pos`` right now."""
         w = self.world
         if rule.once and f"rule:{rule.id}" in w.flags:
             return False
@@ -69,6 +79,7 @@ class RuleSystem:
 
     # ------------------------------------------------------------ effects
     def _apply(self, rule: Rule, pos: Vec2) -> None:
+        """Carry out ``rule``'s effects, in their documented order."""
         w = self.world
         w.flags.add(f"rule:{rule.id}")
         if rule.consume:
@@ -96,7 +107,7 @@ class RuleSystem:
     def _trade(self, item_id: str, pos: Vec2) -> bool:
         """Creature.wants/gives exchange; returns True if one happened."""
         w = self.world
-        for c in w.creatures_near(pos, config.REACH * 1.5):
+        for c in w.creatures_near(pos, self.trade_reach):
             if c.wants != item_id:
                 continue
             item = w.items[item_id]

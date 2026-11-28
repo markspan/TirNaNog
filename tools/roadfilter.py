@@ -22,6 +22,7 @@ def stripe_response(gray: np.ndarray, horizontal: bool, half_core=2, flank=(3, 7
     core = cv2.blur(g, (1, 2 * half_core + 1))
     H = g.shape[0]
     def shifted(d):
+        """The image shifted ``d`` rows (padded white)."""
         out = np.full_like(g, 255.0)
         if d > 0:
             out[:-d] = g[d:]
@@ -37,6 +38,8 @@ def stripe_response(gray: np.ndarray, horizontal: bool, half_core=2, flank=(3, 7
 
 
 def segments(binary: np.ndarray, horizontal: bool, min_len: int):
+    """Connected blobs of ``binary`` that are long and thin along the
+    axis, as (axis, start, end) in pixels."""
     n, _, st, _ = cv2.connectedComponentsWithStats(binary.astype(np.uint8), 8)
     out = []
     for i in range(1, n):
@@ -77,6 +80,8 @@ def prune(H, V, rounds=3, min_iso=60):
 def snap(H, V, tol=10):
     """Extend/trim endpoints onto the perpendicular road they nearly meet."""
     def adjust(segs, perp):
+        """Snap each segment end in ``segs`` onto a perpendicular segment of
+        ``perp`` within ``tol``."""
         out = []
         for c, a0, a1 in segs:
             for end in (0, 1):

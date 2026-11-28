@@ -32,20 +32,27 @@ DOOR_PROPS = {"cave_door": "door_cave", "tunnel": "door_tunnel"}   # invisible: 
 
 
 def q(v: float) -> float:
+    """``v`` rounded to the half-unit lattice."""
     return round(v / QUANTUM) * QUANTUM
 
 
 def to_world(x: float, y: float) -> tuple[float, float]:
+    """Rectified map pixels (y south) to world units (y north)."""
     return x / PX_PER_UNIT, -y / PX_PER_UNIT
 
 
 def build(data: dict) -> dict:
+    """Turn extracted roads (map pixels) into a world JSON: scale,
+    quantise, re-snap road ends onto crossing roads, add the area anchors
+    and door markers."""
     H = [(q(-c / PX_PER_UNIT), q(a0 / PX_PER_UNIT), q(a1 / PX_PER_UNIT))
          for c, a0, a1 in data["horizontal"]]
     V = [(q(c / PX_PER_UNIT), q(-a1 / PX_PER_UNIT), q(-a0 / PX_PER_UNIT))
          for c, a0, a1 in data["vertical"]]
 
     def resnap(segs, perp):
+        """Move each road end in ``segs`` onto a perpendicular road of
+        ``perp`` within SNAP, dropping roads that shrink to nothing."""
         out = []
         for c, lo, hi in segs:
             for which in (0, 1):
@@ -97,12 +104,14 @@ def components(paths) -> int:
     parent = list(range(len(paths)))
 
     def find(i):
+        """Union-find root of ``i`` (with path halving)."""
         while parent[i] != i:
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
 
     def touch(a, b, eps=1e-6):
+        """True if segments ``a`` and ``b`` touch or overlap."""
         (ax0, ay0), (ax1, ay1) = a
         (bx0, by0), (bx1, by1) = b
         return (min(ax0, ax1) - eps <= max(bx0, bx1) and min(bx0, bx1) - eps <= max(ax0, ax1)
@@ -119,6 +128,7 @@ def components(paths) -> int:
 
 
 def main() -> None:
+    """Convert the roads file named on the command line."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("roads", type=Path)
     ap.add_argument("--out", type=Path, default=Path(".tnn_cache/original_map_world.json"))

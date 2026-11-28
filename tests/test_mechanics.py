@@ -9,9 +9,9 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pytest
 
-from tirnanog.config import Action
+from tirnanog.input import Action
 from tirnanog.game import Simulation
-from tirnanog.geometry import Facing, Vec2
+from tirnanog.geometry import Vec2
 from tirnanog.input import InputState
 from tirnanog.systems.combat import RpgModel, elo_p
 from tirnanog.world.loader import world_from_dict
@@ -84,10 +84,9 @@ TAP = os.environ.get("TNN_TAP")
 
 @pytest.mark.skipif(not TAP, reason="set TNN_TAP to your TIRNANOG.TAP to run")
 def test_extractor_reads_known_objects():
-    import sys
-    sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
-    from extract_tnn import extract, load_memory
-    data = extract(load_memory(Path(TAP)))
+    from tirnanog.original.catalogue import extract
+    from tirnanog.original.memory import load_tap
+    data = extract(load_tap(Path(TAP)))
     by_name = {l["name"]: [o["name"] for o in l["objects"]] for l in data["locations"]}
     assert "daisy" in by_name["glasmarsh"]
     assert "honeycomb" in by_name["dun dhomnuil"]

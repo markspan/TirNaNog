@@ -29,29 +29,50 @@ pytest                             # headless; includes a scripted full playthro
 
 ```
 src/tirnanog/
+  game.py            Simulation (headless rules) + App (window and loop): start here
+  config.py          every tunable number, grouped: Display, HeroRules, SidheRules, ...
   geometry.py        Vec2, Facing (compass + rotation). Pure, no pygame.
   events.py          EventBus + event dataclasses (systems never call each other)
-  config.py          display (256x192, Spectrum palette), tuning, key bindings
-  input.py           pygame events -> abstract Actions
+  input.py           Actions, key bindings, pygame events -> InputState
+  save.py            JSON snapshot of mutable state (numbered versions)
   world/
-    paths.py         PathNetwork: merged axis-aligned intervals, nodes, crossings
-    model.py         passive state: Hero, Creature, Item, Door, Prop, Region, World
-    loader.py        JSON map -> World, with validation
+    model.py         passive state: Hero, Creature, Item, Door, Scenery, Region, World
+    paths.py         PathNetwork: merged axis-aligned intervals, nodes, node graph
+    routing.py       RoadRouter: shortest road routes within an area
+    loader.py        JSON map -> World, one parser per kind of thing
+    validate.py      consistency checks when a map loads
   systems/
     movement.py      walking, camera rotation, doors, locked doors + keys
     inventory.py     4 pockets
-    combat.py        pluggable odds (RPG Elo / classic), protections, banishing
-    ai.py            wander node-to-node, chase on line of sight, flee when daunted
     rules.py         data-driven puzzles: drop/pick-up triggers, trades, digs, win
+    ai.py            ordinary creatures: wander, chase on sight, flee when daunted
+    sidhe.py         the original's Sidhe, rule for rule
+    combat.py        fights with ordinary creatures (Elo / classic), banishing, death
   render/
-    projection.py    world -> screen for the rotating side view (+ depth clipping)
-    sprites.py       SpriteBank: manifest-driven art, procedural fallbacks
-    renderer.py      sky/ground, receding roads, painter's-algorithm actors
+    stage.py         the original's screen, built from:
+      bitmaps.py       the extracted bitmaps and a one-bit ink layer
+      backdrop.py      sky, horizon and their animation
+      stageview.py     where a world point lands on the stage
+      road.py          the road's edges, wedges and ends
+    perspective.py   perspective view for hand-made maps (with projection.py)
+    palette.py       Spectrum colours by name and by attribute byte
+    sprites.py       SpriteBank: manifest-driven art (placeholders.py as fallback)
+    fonts.py         the original charset or a built-in 5x7 font
     hud.py           status panel: pockets, location, compass, messages, shade
-    bitmapfont.py    original 5x7 font
-  save.py            JSON snapshot of mutable state (numbered versions)
-  game.py            Simulation (headless rules) + App (window and loop)
+  original/          decoding the player's own TAP (nothing is committed):
+    memory.py        TAP -> 64 KiB memory image
+    addresses.py     the game's memory map
+    records.py       typed readers: areas, roads, objects, exits, scenery, Sidhe
+    frames.py        each area's local coordinates on one map
+    builder.py       records -> world JSON, step by step
+    checks.py        self-checks of the decoded map
+    graphics.py      bitmaps, font and screen tables -> image files
+    catalogue.py     raw dump of locations and object lists
+    preview.py       picture of a decoded map (opencv)
   data/world.json    demo map
+tools/               command line front ends (extract_world, extract_gfx,
+                     extract_tnn), the printed-map pipeline and the emulator
+                     harness (re/)
 ```
 
 The design rules:
@@ -66,6 +87,11 @@ The design rules:
   editing existing code.
 * **Randomness is a seeded `random.Random`** (Mersenne Twister) owned by the
   simulation, so runs are reproducible.
+* **Numbers are parameters.** Every tunable value lives in `config.py`, in a
+  frozen dataclass per concern, and is passed to the systems:
+  `Simulation(world, settings=replace(DEFAULT, hero=replace(DEFAULT.hero, speed=1.6)))`.
+  Facts about the original (addresses, its screen layout) are named
+  constants next to the code that uses them.
 
 ## Original game data
 
@@ -98,8 +124,14 @@ border must meet a road on the other side (24 of 24 do). See
 `docs/reverse-engineering.md` for the formats; the opencv drawing needs
 `pip install opencv-python-headless`.
 
-Not yet decoded: creatures (Sidhe tables), scenery art, the action/puzzle
-table, and Tir Falamh's "return to where you came from" exit.
+Each area's Sidhe comes from the TAP too and behaves as in the original:
+it hunts you along the roads while you are in its area and calls "sidhe!"
+when close. Its touch kills you. Thrusting at it while carrying weapon power
+2 or more (two weapons, or Lugh's Spear and the like) makes it vanish for a
+few seconds.
+
+Not yet decoded: the action/puzzle table and Tir Falamh's "return to where
+you came from" exit.
 
 The older `tools/extract_roads.py` + `tools/map_to_world.py` (road network
 traced from a scan of the printed map) are kept for cross-checking.
@@ -156,7 +188,8 @@ copyrighted, so do not commit or distribute them in this repo.
 
 ## Assumptions to check
 
-* The original combat formula is not documented; `combat.py` uses a simple
+* The Sidhe follow the original's own rules (`systems/sidhe.py`). The other
+  creatures of hand-made maps use `systems/combat.py`, a pluggable
   attack-versus-strength contest that is easy to replace.
 * The shade bar is a visible version of an internal state the original kept hidden.
 * The bundled demo map, regions and puzzles were invented for this project.

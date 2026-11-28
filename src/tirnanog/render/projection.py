@@ -1,68 +1,71 @@
-"""World-to-screen projection for the rotating side view.
+"""World-to-screen projection for the perspective renderer.
 
-The camera sits "in front of" the hero's path and looks along
+The camera sits "in front of" the hero's road and looks along
 ``hero.camera``. For a world point we compute
 
-* ``lateral``: offset along screen-right (``camera.right``), and
-* ``depth``:   distance beyond the path plane (along ``camera``).
+* ``lateral``: the offset along screen-right (``camera.right``), and
+* ``depth``: the distance beyond the road (along ``camera``).
 
-Depth 0 is the path the hero walks on; positive depth recedes towards the
-horizon with a simple pinhole perspective; small negative depth is
-foreground scenery between viewer and hero. The hero is always centred,
-so the world scrolls past him exactly as in the original.
+Depth 0 is the road the hero walks on; positive depth recedes towards the
+horizon with a simple pinhole perspective; a small negative depth is
+foreground between viewer and hero. The hero is always centred, so the
+world scrolls past him as in the original.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .. import config
+from ..config import DEFAULT, Perspective
 from ..geometry import Facing, Vec2
-
-NEAR_DEPTH = -0.8
 
 
 @dataclass(frozen=True, slots=True)
 class Projected:
-    x: float       # screen x in logical pixels
-    y: float       # screen y of the object's ground contact point
-    scale: float   # sprite scale factor (1.0 on the hero's path)
-    depth: float   # for painter's-algorithm sorting
+    """A world point on screen."""
+
+    x: float       # screen x in canvas pixels
+    y: float       # screen y of the point's ground contact
+    scale: float   # sprite scale (1.0 on the hero's road)
+    depth: float   # for back-to-front sorting
 
 
-def depth_scale(depth: float) -> float:
-    """Perspective scale; clamped so points behind the viewer stay finite.
+def depth_scale(depth: float, view: Perspective = DEFAULT.perspective) -> float:
+    """Perspective scale at ``depth``.
 
-    Such points are rejected by :func:`visible`; the clamp only prevents a
-    division by zero before that check.
+    Clamped so points behind the viewer stay finite; :func:`visible`
+    rejects those, the clamp only prevents a division by zero first.
     """
-    return config.FOCAL / max(config.FOCAL + depth, 0.1)
+    return view.focal / max(view.focal + depth, 0.1)
 
 
-def project(p: Vec2, eye: Vec2, camera: Facing) -> Projected:
-    """Project ``p`` regardless of visibility (see :func:`visible`)."""
+def project(p: Vec2, eye: Vec2, camera: Facing, view: Perspective = DEFAULT.perspective,
+            width: int = DEFAULT.display.width) -> Projected:
+    """Project ``p`` as seen from ``eye`` looking along ``camera``,
+    regardless of visibility (see :func:`visible`)."""
     rel = p - eye
     lateral = rel.dot(camera.right.vector)
     depth = rel.dot(camera.vector)
-    s = depth_scale(depth)
-    x = config.LOGICAL_W / 2 + lateral * config.PX_PER_UNIT * s
-    y = config.HORIZON_Y + (config.PATH_Y - config.HORIZON_Y) * s
+    s = depth_scale(depth, view)
+    x = width / 2 + lateral * view.px_per_unit * s
+    y = view.horizon_y + (view.path_y - view.horizon_y) * s
     return Projected(x, y, s, depth)
 
 
-def visible(pr: Projected, margin_px: float = 48) -> bool:
-    return (NEAR_DEPTH <= pr.depth <= config.VIEW_DEPTH
-            and -margin_px <= pr.x <= config.LOGICAL_W + margin_px)
+def visible(pr: Projected, view: Perspective = DEFAULT.perspective,
+            width: int = DEFAULT.display.width, margin_px: float = 48) -> bool:
+    """True if ``pr`` is within the drawn depth and near the screen."""
+    return (view.near_depth <= pr.depth <= view.view_depth
+            and -margin_px <= pr.x <= width + margin_px)
 
 
 def clip_depth(a: Vec2, b: Vec2, eye: Vec2, camera: Facing,
-               near: float = NEAR_DEPTH,
-               far: float = config.VIEW_DEPTH) -> tuple[Vec2, Vec2] | None:
+               view: Perspective = DEFAULT.perspective) -> tuple[Vec2, Vec2] | None:
     """Clip segment ``ab`` to the visible depth slab, or None if outside."""
     da = (a - eye).dot(camera.vector)
     db = (b - eye).dot(camera.vector)
     t0, t1 = 0.0, 1.0
-    for bound, sign in ((near, 1), (far, -1)):
+    for bound, sign in ((view.near_depth, 1), (view.view_depth, -1)):
         # Keep where sign * (depth - bound) >= 0.
         fa, fb = sign * (da - bound), sign * (db - bound)
         if fa < 0 and fb < 0:

@@ -1,32 +1,35 @@
-"""Build a :class:`World` from a JSON description.
+"""Build a :class:`~tirnanog.world.model.World` from a JSON map.
 
-The map is data, not code, so new areas or a full map transcription can be
-added without touching the engine. Schema (all coordinates in world units):
+The map is data, not code, so new areas or a whole decoded map can be
+added without touching the engine. Schema (coordinates in world units,
+directions as ``"N"``, ``"E"``, ``"S"``, ``"W"``; ``?`` marks optional keys)::
 
     {
-      "gateway": {"pos": [x, y], "facing": "N"},
-      "altar":   [x, y],
-      "paths":   [[[x, y], [x, y], ...], ...],      # polylines, axis-aligned
-      "regions": [{"name": str, "rect": [x0, y0, x1, y1]}],
-      "anchors": [{"name": str, "pos": [x, y], "radius"?}],  # nearest wins
-      "props":   [{"kind": str, "pos": [x, y], "scale": float}],
-      "scatter": [{"kind": str, "rect": [...], "count": int, "seed": int,
-                   "min_offset": float}],
-      "items":   [{"id", "name", "pos" | "holder" | neither (hidden),
-                   "attack", "defence", "tags": [...], "sprite",
-                   "protects": [{"tag", "region"?}], "banishes": [...],
-                   "invisible", "description"}],
-      "creatures": [{"id", "name", "pos", "heading", "hostile", "rating",
-                     "sight", "speed", "wants", "gives", "says", "sprite",
-                     "tags": [...], "guard"}],
-      "doors":   [{"id", "pos", "direction", "target", "target_facing"?,
-                   "exit_heading"?, "key", "locked", "visible", "symbol"}],
-      "scenery": [{"area", "pos", "half", "items", "doors"} | {"area", "pos", "bitmap", "flip"}],
-      "rules":   [{"id", "on", "item", "at" | "near", "radius",
-                   "requires_items", "requires_flags", "consume", "reveal",
-                   "set_flags", "pacify", "message", "win", "once"}]
+      "gateway":   {"pos": [x, y], "facing": "N"},
+      "altar":     [x, y],
+      "paths":     [[[x, y], [x, y], ...], ...],      # polylines, axis-aligned
+      "regions":   [{"name", "rect": [x0, y0, x1, y1], "style"?: {"bg", "sky", "ground"}}],
+      "anchors":   [{"name", "pos", "radius"?}],      # nearest wins
+      "props":     [{"kind", "pos", "scale"?}],
+      "scatter":   [{"kind", "rect", "count", "seed"?, "min_offset"?}],
+      "items":     [{"id", "name", "pos" | "holder" | neither (hidden),
+                     "attack"?, "defence"?, "power"?, "tags"?, "sprite"?,
+                     "protects"?: [{"tag", "region"?}], "banishes"?,
+                     "invisible"?, "description"?}],
+      "creatures": [{"id", "name", "pos", "heading"?, "hostile"?, "rating"?,
+                     "sight"?, "speed"?, "wants"?, "gives"?, "says"?, "sprite"?,
+                     "tags"?, "guard"?, "hunts"?}],
+      "doors":     [{"id", "pos", "direction", "target", "target_facing"?,
+                     "exit_heading"?, "key"?, "locked"?, "visible"?, "symbol"?}],
+      "scenery":   [{"area", "pos", "half", "items", "doors"?}       # a row
+                    | {"area", "pos", "bitmap", "flip"?, "action"?}], # a single
+      "rules":     [{"id", "on"?, "item", "at" | "near", "radius"?,
+                     "requires_items"?, "requires_flags"?, "consume"?, "reveal"?,
+                     "set_flags"?, "pacify"?, "message"?, "win"?, "once"?}]
     }
 
+Scenery row doors are ``{"item", "facing", "bitmap", "door"?, "lock"?,
+"hidden"?, "at"?}`` (see :class:`~tirnanog.world.model.SceneryDoor`).
 Regions are matched in file order, so list small regions before large ones.
 """
 
@@ -39,19 +42,42 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry import Facing, Vec2
-from .model import Anchor, Creature, Door, Hero, Item, Prop, Region, Rule, Scenery, World
+from .model import (Anchor, Creature, Door, Hero, Item, Prop, Region, Rule, Scenery,
+                    SceneryDoor, World)
 from .paths import Segment
+from .validate import validate
+
+Data = dict[str, Any]
+
+
+def _vec(d: Data, key: str) -> Vec2 | None:
+    """``d[key]`` as a vector, or None if absent."""
+    return Vec2.from_seq(d[key]) if d.get(key) is not None else None
+
+
+def _facing(d: Data, key: str, default: str | None = None) -> Facing | None:
+    """``d[key]`` as a direction, or ``default`` (None if not given)."""
+    text = d.get(key) or default
+    return Facing.parse(text) if text else None
 
 
 def _polyline(points: list[list[float]]) -> list[Segment]:
+    """Consecutive points of a polyline as segments."""
     pts = [Vec2.from_seq(p) for p in points]
     return [Segment(a, b) for a, b in zip(pts, pts[1:])]
 
 
-def _scatter(spec: dict[str, Any], segments: list[Segment]) -> list[Prop]:
-    """Deterministically place ``count`` props in a rectangle, off the paths.
+def _dist_to_segment(p: Vec2, s: Segment) -> float:
+    """Distance from ``p`` to the nearest point of segment ``s``."""
+    lo_x, hi_x = sorted((s.a.x, s.b.x))
+    lo_y, hi_y = sorted((s.a.y, s.b.y))
+    return p.distance(Vec2(min(max(p.x, lo_x), hi_x), min(max(p.y, lo_y), hi_y)))
 
-    Uses a seeded Mersenne Twister so a given map always looks the same.
+
+def _scatter(spec: Data, segments: list[Segment]) -> list[Prop]:
+    """Place ``count`` props at random in a rectangle, off the roads.
+
+    Seeded, so a given map always looks the same.
     """
     rng = random.Random(spec.get("seed", 0))
     x0, y0, x1, y1 = spec["rect"]
@@ -66,129 +92,109 @@ def _scatter(spec: dict[str, Any], segments: list[Segment]) -> list[Prop]:
     return props
 
 
-def _dist_to_segment(p: Vec2, s: Segment) -> float:
-    lo_x, hi_x = sorted((s.a.x, s.b.x))
-    lo_y, hi_y = sorted((s.a.y, s.b.y))
-    cx = min(max(p.x, lo_x), hi_x)
-    cy = min(max(p.y, lo_y), hi_y)
-    return p.distance(Vec2(cx, cy))
+# ------------------------------------------------------------ one per kind
+def parse_item(d: Data) -> Item:
+    """An item record."""
+    return Item(
+        id=d["id"], name=d["name"], pos=_vec(d, "pos"), holder=d.get("holder"),
+        attack=d.get("attack", 0), defence=d.get("defence", 0), power=d.get("power", 0),
+        tags=frozenset(d.get("tags", [])), sprite=d.get("sprite", "item"),
+        protects=tuple((p["tag"], p.get("region")) for p in d.get("protects", [])),
+        banishes=frozenset(d.get("banishes", [])),
+        invisible=d.get("invisible", False), description=d.get("description", ""))
 
 
-def world_from_dict(data: dict[str, Any]) -> World:
+_CREATURE_FIELDS = ("hostile", "sight", "speed", "wants", "gives", "says", "sprite",
+                    "guard", "rating", "hunts")
+
+
+def parse_creature(d: Data) -> Creature:
+    """A creature record."""
+    return Creature(id=d["id"], name=d["name"], pos=Vec2.from_seq(d["pos"]),
+                    heading=_facing(d, "heading", "E"), tags=frozenset(d.get("tags", [])),
+                    **{k: d[k] for k in _CREATURE_FIELDS if k in d})
+
+
+def parse_door(d: Data) -> Door:
+    """A door record."""
+    return Door(id=d["id"], pos=Vec2.from_seq(d["pos"]), direction=_facing(d, "direction"),
+                target=Vec2.from_seq(d["target"]),
+                target_facing=_facing(d, "target_facing"),
+                exit_heading=_facing(d, "exit_heading"),
+                key=d.get("key"), locked=d.get("locked", False),
+                visible=d.get("visible", True), symbol=d.get("symbol", ""))
+
+
+def parse_rule(d: Data) -> Rule:
+    """A puzzle rule record."""
+    return Rule(id=d["id"], on=d.get("on", "drop"), item=d["item"], at=_vec(d, "at"),
+                near=d.get("near"), radius=d.get("radius", 1.0),
+                requires_items=tuple(d.get("requires_items", [])),
+                requires_flags=tuple(d.get("requires_flags", [])),
+                consume=d.get("consume", False), reveal=tuple(d.get("reveal", [])),
+                set_flags=tuple(d.get("set_flags", [])), pacify=d.get("pacify", False),
+                message=d.get("message", ""), win=d.get("win", False),
+                once=d.get("once", True))
+
+
+def parse_scenery_door(d: Data) -> SceneryDoor:
+    """A door in a scenery row."""
+    return SceneryDoor(item=d["item"], facing=_facing(d, "facing"), bitmap=d["bitmap"],
+                       door=d.get("door", ""), lock=d.get("lock", 0),
+                       hidden=d.get("hidden", False), at=_vec(d, "at"))
+
+
+def parse_scenery(d: Data) -> Scenery:
+    """A scenery row or single bitmap."""
+    return Scenery(area=d["area"], pos=Vec2.from_seq(d["pos"]), half=d.get("half", 0.0),
+                   items=tuple(d.get("items", ())),
+                   doors=tuple(parse_scenery_door(x) for x in d.get("doors", ())),
+                   bitmap=d.get("bitmap"), flip=d.get("flip", False),
+                   action=d.get("action", False))
+
+
+def parse_region(d: Data) -> Region:
+    """A region record."""
+    return Region(d["name"], *d["rect"], style=d.get("style"))
+
+
+def parse_anchor(d: Data) -> Anchor:
+    """An anchor record."""
+    return Anchor(d["name"], Vec2.from_seq(d["pos"]), d.get("radius", float("inf")))
+
+
+# ------------------------------------------------------------ the world
+def world_from_dict(data: Data) -> World:
+    """Build and validate a world from a parsed map (see the module doc)."""
     segments = [seg for line in data["paths"] for seg in _polyline(line)]
-
     props = [Prop(p["kind"], Vec2.from_seq(p["pos"]), p.get("scale", 1.0))
              for p in data.get("props", [])]
     for spec in data.get("scatter", []):
         props.extend(_scatter(spec, segments))
 
-    items = {}
-    for d in data.get("items", []):
-        items[d["id"]] = Item(
-            id=d["id"], name=d["name"],
-            pos=Vec2.from_seq(d["pos"]) if "pos" in d else None,
-            holder=d.get("holder"),
-            attack=d.get("attack", 0), defence=d.get("defence", 0),
-            tags=frozenset(d.get("tags", [])), sprite=d.get("sprite", "item"),
-            protects=tuple((p["tag"], p.get("region")) for p in d.get("protects", [])),
-            banishes=frozenset(d.get("banishes", [])),
-            invisible=d.get("invisible", False),
-            description=d.get("description", ""),
-        )
-
-    creatures = {}
-    for d in data.get("creatures", []):
-        kwargs = {k: d[k] for k in ("hostile", "sight", "speed", "wants", "gives",
-                                    "says", "sprite", "guard", "rating") if k in d}
-        kwargs["tags"] = frozenset(d.get("tags", []))
-        creatures[d["id"]] = Creature(
-            id=d["id"], name=d["name"], pos=Vec2.from_seq(d["pos"]),
-            heading=Facing.parse(d.get("heading", "E")), **kwargs)
-
-    doors = {}
-    for d in data.get("doors", []):
-        doors[d["id"]] = Door(
-            id=d["id"], pos=Vec2.from_seq(d["pos"]),
-            direction=Facing.parse(d["direction"]),
-            target=Vec2.from_seq(d["target"]),
-            target_facing=Facing.parse(d["target_facing"]) if d.get("target_facing") else None,
-            exit_heading=Facing.parse(d["exit_heading"]) if d.get("exit_heading") else None,
-            key=d.get("key"), locked=d.get("locked", False),
-            visible=d.get("visible", True), symbol=d.get("symbol", ""))
-
-    rules = [Rule(
-        id=d["id"], on=d.get("on", "drop"), item=d["item"],
-        at=Vec2.from_seq(d["at"]) if "at" in d else None,
-        near=d.get("near"), radius=d.get("radius", 1.0),
-        requires_items=tuple(d.get("requires_items", [])),
-        requires_flags=tuple(d.get("requires_flags", [])),
-        consume=d.get("consume", False), reveal=tuple(d.get("reveal", [])),
-        set_flags=tuple(d.get("set_flags", [])), pacify=d.get("pacify", False),
-        message=d.get("message", ""), win=d.get("win", False),
-        once=d.get("once", True)) for d in data.get("rules", [])]
-
     gate = data["gateway"]
     gateway = Vec2.from_seq(gate["pos"])
-    gateway_facing = Facing.parse(gate.get("facing", "N"))
-
+    gateway_facing = _facing(gate, "facing", "N")
     world = World(
         hero=Hero(pos=gateway, camera=gateway_facing, heading=gateway_facing.right),
         segments=segments,
-        regions=[Region(r["name"], *r["rect"], style=r.get("style"))
-                 for r in data.get("regions", [])],
-        props=props, items=items, creatures=creatures, doors=doors,
+        regions=[parse_region(r) for r in data.get("regions", [])],
+        props=props,
+        items={d["id"]: parse_item(d) for d in data.get("items", [])},
+        creatures={d["id"]: parse_creature(d) for d in data.get("creatures", [])},
+        doors={d["id"]: parse_door(d) for d in data.get("doors", [])},
         gateway=gateway, gateway_facing=gateway_facing,
         altar=Vec2.from_seq(data.get("altar", gate["pos"])),
-        seal_tag=data.get("seal_tag", "seal"), rules=rules,
-        anchors=[Anchor(a["name"], Vec2.from_seq(a["pos"]), a.get("radius", float("inf")))
-                 for a in data.get("anchors", [])],
-        scenery=[Scenery(area=s["area"], pos=Vec2.from_seq(s["pos"]), half=s.get("half", 0.0),
-                         items=tuple(s.get("items", ())), doors=tuple(s.get("doors", ())),
-                         bitmap=s.get("bitmap"), flip=s.get("flip", False),
-                         action=s.get("action", False))
-                 for s in data.get("scenery", [])],
+        seal_tag=data.get("seal_tag", "seal"),
+        rules=[parse_rule(d) for d in data.get("rules", [])],
+        anchors=[parse_anchor(a) for a in data.get("anchors", [])],
+        scenery=[parse_scenery(s) for s in data.get("scenery", [])],
     )
-    _validate(world)
+    for c in world.creatures.values():
+        if c.hunts:
+            c.home = world.region_name(c.pos)       # a Sidhe never leaves its area
+    validate(world)
     return world
-
-
-def _validate(world: World) -> None:
-    """Fail fast on map authoring errors rather than mid-game."""
-    net = world.paths
-    problems = []
-    if not net.contains(world.gateway):
-        problems.append("gateway is not on a path")
-    for c in world.creatures.values():
-        if not net.contains(c.pos):
-            problems.append(f"creature {c.id} is not on a path")
-    for d in world.doors.values():
-        if not net.contains(d.pos):
-            problems.append(f"door {d.id} is not on a path")
-        if not net.contains(d.target):
-            problems.append(f"door {d.id} target is not on a path")
-        if d.key and d.key not in world.items:
-            problems.append(f"door {d.id} key {d.key!r} does not exist")
-    revealed = {r for rule in world.rules for r in rule.reveal}
-    given = {c.gives for c in world.creatures.values() if c.gives}
-    for i in world.items.values():
-        if i.pos is not None and i.holder is not None:
-            problems.append(f"item {i.id} has both pos and holder")
-        if i.pos is None and i.holder is None and i.id not in revealed | given:
-            problems.append(f"item {i.id} is hidden but nothing reveals it")
-        if i.holder and i.holder not in world.creatures:
-            problems.append(f"item {i.id} holder {i.holder!r} does not exist")
-    for r in world.rules:
-        refs = [r.item, *r.reveal, *r.requires_items]
-        problems += [f"rule {r.id} references unknown item {x!r}"
-                     for x in refs if x not in world.items]
-        if r.near and r.near not in world.creatures:
-            problems.append(f"rule {r.id} references unknown creature {r.near!r}")
-    for c in world.creatures.values():
-        for ref in (c.wants, c.gives):
-            if ref and ref not in world.items:
-                problems.append(f"creature {c.id} references unknown item {ref!r}")
-    if problems:
-        raise ValueError("Invalid world:\n  " + "\n  ".join(problems))
 
 
 def load_world(path: str | Path | None = None) -> World:

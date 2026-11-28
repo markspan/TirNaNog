@@ -1,14 +1,16 @@
-"""The path network: where creatures (and the hero) are allowed to stand.
+"""The road network: where the hero and the creatures may stand.
 
-In the original game every mobile creature is confined to roads and paths.
-We model the network as a set of axis-aligned segments, merged per line into
-disjoint intervals. That makes the two questions movement needs cheap:
+In the original every mobile thing is confined to roads. The network is a
+set of axis-aligned segments, merged per line into disjoint intervals, so
+the questions movement asks are cheap:
 
-* how far can I travel from point P in direction D before the path ends?
-* which directions can I leave point P in? (junction detection)
+* how far can I travel from point P in direction D before the road ends?
+* which directions can I leave P in (is it a junction)?
+* where is the next node (crossing, road end, door) along my way?
 
 Collinear segments that touch are merged, so walking straight through a
-crossroads is seamless, exactly like the original.
+crossroads is seamless, exactly like the original. Nodes are the places a
+walker may stop or turn: interval ends, crossings and doors.
 """
 
 from __future__ import annotations
@@ -20,7 +22,12 @@ from typing import Iterable
 from ..geometry import Facing, Vec2
 
 EPS = 1e-6
+"""Tolerance for "on the same line" and "at the same point"."""
+
 _KEY_DIGITS = 6
+
+Edge = tuple[Facing, Vec2, float]
+"""One step in the node graph: (direction, next node, distance to it)."""
 
 
 def _key(v: float) -> float:
@@ -30,17 +37,19 @@ def _key(v: float) -> float:
 
 @dataclass(frozen=True, slots=True)
 class Segment:
-    """Axis-aligned path segment between two points."""
+    """Axis-aligned road segment between two points."""
 
     a: Vec2
     b: Vec2
 
     def __post_init__(self) -> None:
+        """Reject diagonal segments: every road runs east-west or north-south."""
         if abs(self.a.x - self.b.x) > EPS and abs(self.a.y - self.b.y) > EPS:
             raise ValueError(f"Segment {self} is not axis-aligned")
 
     @property
     def is_horizontal(self) -> bool:
+        """True for an east-west segment."""
         return abs(self.a.y - self.b.y) <= EPS
 
 
@@ -60,8 +69,8 @@ class PathNetwork:
 
     def __init__(self, segments: Iterable[Segment],
                  extra_nodes: Iterable[Vec2] = ()) -> None:
-        """``extra_nodes`` marks stopping points that are not crossings,
-        such as locked or invisible doors in the middle of a road."""
+        """Index ``segments`` by line. ``extra_nodes`` marks stopping points
+        that are not crossings, such as doors in the middle of a road."""
         rows: dict[float, list[tuple[float, float]]] = defaultdict(list)
         cols: dict[float, list[tuple[float, float]]] = defaultdict(list)
         self._segments: tuple[Segment, ...] = tuple(segments)
@@ -75,13 +84,14 @@ class PathNetwork:
         self._cols = {k: _merge(v) for k, v in cols.items()}
         self._nodes = self._compute_nodes() | frozenset(
             n for n in extra_nodes if self.contains(n))
+        self._graph: dict[Vec2, list[Edge]] | None = None
 
+    # ------------------------------------------------------------ nodes
     def _compute_nodes(self) -> frozenset[Vec2]:
         """Interval endpoints plus every row/column crossing.
 
-        Nodes are where a walker may stop, turn, or meet a door. Crossings
-        must be computed explicitly because a long road crossing another
-        mid-span has no segment endpoint at the crossing.
+        Crossings must be computed explicitly because a long road crossing
+        another mid-span has no segment endpoint at the crossing.
         """
         nodes: set[Vec2] = set()
         for y, line in self._rows.items():
@@ -100,22 +110,52 @@ class PathNetwork:
 
     @property
     def nodes(self) -> frozenset[Vec2]:
+        """Every place a walker may stop or turn."""
         return self._nodes
 
+    @property
+    def segments(self) -> tuple[Segment, ...]:
+        """The segments the network was built from."""
+        return self._segments
+
+    @property
+    def graph(self) -> dict[Vec2, list[Edge]]:
+        """Node adjacency: for every node, the next node in each direction
+        it can be left in, with the distance to it. Built on first use."""
+        if self._graph is None:
+            g: dict[Vec2, list[Edge]] = {n: [] for n in self._nodes}
+            rows: dict[float, list[Vec2]] = defaultdict(list)
+            cols: dict[float, list[Vec2]] = defaultdict(list)
+            for n in self._nodes:
+                rows[_key(n.y)].append(n)
+                cols[_key(n.x)].append(n)
+            for line, horizontal in ((rows, True), (cols, False)):
+                for nodes in line.values():
+                    nodes.sort(key=lambda n: n.x if horizontal else n.y)
+                    for a, b in zip(nodes, nodes[1:]):
+                        span = self.interval_at(a, horizontal)
+                        if span is None or self.interval_at((a + b) * 0.5, horizontal) != span:
+                            continue                   # a gap in the road between them
+                        d = a.distance(b)
+                        fwd = Facing.EAST if horizontal else Facing.NORTH
+                        g[a].append((fwd, b, d))
+                        g[b].append((fwd.opposite, a, d))
+            self._graph = g
+        return self._graph
+
     def nearest_node(self, p: Vec2, radius: float) -> Vec2 | None:
-        """Closest node within ``radius`` of ``p`` that lies on p's line."""
+        """Closest node within ``radius`` of ``p`` on a line through ``p``."""
         best, best_d = None, radius
         for n in self._nodes:
-            # Only nodes reachable along the line we are standing on.
             if abs(n.x - p.x) > EPS and abs(n.y - p.y) > EPS:
-                continue
+                continue                # only nodes reachable along our line
             d = n.distance(p)
             if d <= best_d:
                 best, best_d = n, d
         return best
 
     def distance_to_next_node(self, p: Vec2, direction: Facing) -> float:
-        """Distance to the next node strictly ahead, capped by the path end."""
+        """Distance to the next node strictly ahead, capped by the road end."""
         limit = self.travel_limit(p, direction)
         v = direction.vector
         best = limit
@@ -127,12 +167,21 @@ class PathNetwork:
                 best = along
         return best
 
-    @property
-    def segments(self) -> tuple[Segment, ...]:
-        return self._segments
+    def next_node(self, p: Vec2, direction: Facing) -> tuple[Vec2, float]:
+        """The next node ahead of ``p`` and the distance to it."""
+        step = self.distance_to_next_node(p, direction)
+        return (p + direction.vector * step).snapped(), step
 
-    def _interval_at(self, p: Vec2, horizontal: bool) -> tuple[float, float] | None:
-        """Return the interval on the line through ``p`` that contains it."""
+    def exits_with_next_nodes(self, p: Vec2) -> list[Edge]:
+        """Like :attr:`graph` ``[p]``, but for any point on the network."""
+        if p in self.graph:
+            return self.graph[p]
+        return [(d, *self.next_node(p, d)) for d in self.exits(p)]
+
+    # ------------------------------------------------------------ lines
+    def interval_at(self, p: Vec2, horizontal: bool) -> tuple[float, float] | None:
+        """The stretch of road through ``p`` along one axis, as (lo, hi)
+        coordinates on that axis, or None if ``p`` is not on such a road."""
         if horizontal:
             line, coord = self._rows.get(_key(p.y)), p.x
         else:
@@ -147,9 +196,9 @@ class PathNetwork:
     def travel_limit(self, p: Vec2, direction: Facing) -> float:
         """Distance available from ``p`` moving along ``direction``.
 
-        Returns 0.0 if ``p`` is not on a path running along that axis.
+        Returns 0.0 if ``p`` is not on a road running along that axis.
         """
-        interval = self._interval_at(p, direction.is_horizontal)
+        interval = self.interval_at(p, direction.is_horizontal)
         if interval is None:
             return 0.0
         coord = p.x if direction.is_horizontal else p.y
@@ -157,15 +206,31 @@ class PathNetwork:
         limit = (hi - coord) if direction.sign > 0 else (coord - lo)
         return max(0.0, limit)
 
+    def step(self, p: Vec2, direction: Facing, distance: float,
+             stop_at_nodes: bool = False) -> tuple[Vec2, float]:
+        """Move up to ``distance`` from ``p`` along ``direction``.
+
+        Returns the new position and the distance actually travelled. With
+        ``stop_at_nodes`` the walker halts on the next node, so the caller
+        can decide where to go at every junction.
+        """
+        limit = (self.distance_to_next_node(p, direction) if stop_at_nodes
+                 else self.travel_limit(p, direction))
+        travelled = min(distance, limit)
+        if travelled <= EPS:
+            return p, 0.0
+        return (p + direction.vector * travelled).snapped(), travelled
+
     def exits(self, p: Vec2) -> list[Facing]:
         """All directions in which one can leave ``p``."""
         return [f for f in Facing if self.travel_limit(p, f) > EPS]
 
     def contains(self, p: Vec2) -> bool:
-        return (self._interval_at(p, True) is not None
-                or self._interval_at(p, False) is not None)
+        """True if ``p`` lies on a road."""
+        return (self.interval_at(p, True) is not None
+                or self.interval_at(p, False) is not None)
 
     def is_junction(self, p: Vec2) -> bool:
-        """True where paths of both axes meet (a place to rotate and turn)."""
+        """True where roads of both axes meet (a place to rotate and turn)."""
         dirs = self.exits(p)
         return any(d.is_horizontal for d in dirs) and any(not d.is_horizontal for d in dirs)

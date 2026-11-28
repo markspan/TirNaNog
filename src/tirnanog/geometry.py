@@ -23,42 +23,52 @@ class Vec2:
     y: float
 
     def __add__(self, other: Vec2) -> Vec2:
+        """Component-wise sum."""
         return Vec2(self.x + other.x, self.y + other.y)
 
     def __sub__(self, other: Vec2) -> Vec2:
+        """Component-wise difference."""
         return Vec2(self.x - other.x, self.y - other.y)
 
     def __mul__(self, k: float) -> Vec2:
+        """Scale by ``k`` (also ``k * v``)."""
         return Vec2(self.x * k, self.y * k)
 
     __rmul__ = __mul__
 
     def dot(self, other: Vec2) -> float:
+        """Dot product; with a unit vector, the length along it."""
         return self.x * other.x + self.y * other.y
 
     def length(self) -> float:
+        """Euclidean length."""
         return math.hypot(self.x, self.y)
 
     def distance(self, other: Vec2) -> float:
+        """Euclidean distance to ``other``."""
         return (self - other).length()
 
     def snapped(self, eps: float = 1e-6) -> Vec2:
-        """Round coordinates that are within ``eps`` of an integer.
+        """Round coordinates that are within ``eps`` of an eighth of a unit.
 
-        Movement accumulates float error; snapping keeps the hero exactly
-        on junction nodes so path lookups stay exact.
+        Movement accumulates float error; snapping keeps walkers exactly
+        on junction nodes so path lookups stay exact. The original map's
+        roads lie on half map units, which are eighths here.
         """
         def snap(v: float) -> float:
-            r = round(v)
-            return float(r) if abs(v - r) < eps else v
+            """``v`` moved onto the nearest eighth if it is within ``eps``."""
+            r = round(v * 8) / 8
+            return r if abs(v - r) < eps else v
 
         return Vec2(snap(self.x), snap(self.y))
 
     def to_list(self) -> list[float]:
+        """``[x, y]``, for JSON."""
         return [self.x, self.y]
 
     @staticmethod
     def from_seq(seq: "list[float] | tuple[float, float]") -> Vec2:
+        """Build from ``[x, y]`` (as stored in JSON)."""
         return Vec2(float(seq[0]), float(seq[1]))
 
 
@@ -72,6 +82,7 @@ class Facing(IntEnum):
 
     @property
     def vector(self) -> Vec2:
+        """Unit vector pointing this way."""
         return _FACING_VECTORS[self]
 
     def rotated(self, quarter_turns: int) -> Facing:
@@ -85,10 +96,12 @@ class Facing(IntEnum):
 
     @property
     def left(self) -> Facing:
+        """Direction that appears as screen-left when the camera looks here."""
         return self.rotated(-1)
 
     @property
     def opposite(self) -> Facing:
+        """The reverse direction."""
         return self.rotated(2)
 
     @property
@@ -103,6 +116,7 @@ class Facing(IntEnum):
 
     @property
     def letter(self) -> str:
+        """``"N"``, ``"E"``, ``"S"`` or ``"W"``."""
         return self.name[0]
 
     @staticmethod

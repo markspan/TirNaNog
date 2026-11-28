@@ -42,6 +42,9 @@ def vanishing_point(lines: np.ndarray) -> np.ndarray:
 
 
 def rectify(img: np.ndarray, out_w: int = 1500):
+    """Undo the map's perspective: find both vanishing points from the
+    road lines, send them to infinity and align them with the axes.
+    Returns the top-down image (``out_w`` wide) and the homography used."""
     from skimage.morphology import skeletonize
     mask = road_colour(img).astype(np.uint8)
     roi = np.zeros_like(mask)
@@ -82,6 +85,10 @@ def label_mask(img: np.ndarray) -> np.ndarray:
 
 
 def detect_roads(img: np.ndarray):
+    """Find the roads on the rectified map with the stripe filter, in
+    two widths (normal and the thin pale southern roads), drop the label
+    scrolls, merge collinear pieces and prune fragments. Returns the
+    horizontal and vertical segments as (axis, start, end) in pixels."""
     g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     g = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(g)
     col = road_colour(img).astype(np.float32)
@@ -143,6 +150,8 @@ def detect_doors(img: np.ndarray, H, V, max_dist=26):
 
 
 def nearest_road(x, y, H, V):
+    """The road point nearest pixel (x, y): its distance, the point and
+    which side of the road (x, y) lies on."""
     best = None
     for horizontal, segs in ((True, H), (False, V)):
         for c, a0, a1 in segs:
@@ -165,6 +174,7 @@ def side(x, y, p, horizontal):
 
 # ------------------------------------------------------------ main
 def main() -> None:
+    """Read the map image named on the command line and write the roads."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("map_image", type=Path)
     ap.add_argument("--out", type=Path, default=Path(".tnn_cache/roads_from_map.json"))

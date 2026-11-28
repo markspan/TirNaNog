@@ -1,13 +1,33 @@
-"""Tiny original 5x7 bitmap font on a 6x8 cell (42 columns on 256 px).
+"""Fonts for the status panel and banners.
 
-Hand-drawn for this project so no ROM font is needed. Uppercase only;
-lowercase input is upper-cased. Unknown characters render as blanks.
-A different font can be swapped in by replacing :data:`GLYPHS`.
+Two interchangeable fonts share the :class:`Font` interface:
+
+* :class:`BitmapFont`, a small 5x7 font on a 6x8 cell (42 columns on 256
+  pixels), hand-drawn for this project so no ROM font is needed.
+  Upper case only; unknown characters render as blanks.
+* :class:`CharsetFont`, the original game's 8x8 font, extracted from the
+  player's TAP.
 """
 
 from __future__ import annotations
 
+from typing import Protocol
+
 import pygame
+
+RGB = tuple[int, int, int]
+
+
+class Font(Protocol):
+    """Renders a line of text in one colour."""
+
+    cell_w: int
+    """Width of one character cell in pixels."""
+
+    def render(self, text: str, colour: RGB) -> pygame.Surface:
+        """``text`` as a transparent surface, one cell per character."""
+        ...
+
 
 CELL_W, CELL_H = 6, 8
 
@@ -65,9 +85,11 @@ class BitmapFont:
     cell_w = CELL_W
 
     def __init__(self) -> None:
-        self._cache: dict[tuple[str, tuple[int, int, int]], pygame.Surface] = {}
+        """Start with an empty glyph cache."""
+        self._cache: dict[tuple[str, RGB], pygame.Surface] = {}
 
-    def _glyph(self, ch: str, colour: tuple[int, int, int]) -> pygame.Surface:
+    def _glyph(self, ch: str, colour: RGB) -> pygame.Surface:
+        """One character in ``colour``, cached."""
         key = (ch, colour)
         surf = self._cache.get(key)
         if surf is None:
@@ -79,7 +101,8 @@ class BitmapFont:
             self._cache[key] = surf
         return surf
 
-    def render(self, text: str, colour: tuple[int, int, int]) -> pygame.Surface:
+    def render(self, text: str, colour: RGB) -> pygame.Surface:
+        """``text`` in upper case."""
         text = text.upper()
         out = pygame.Surface((max(1, len(text)) * CELL_W, CELL_H), pygame.SRCALPHA)
         for i, ch in enumerate(text):
@@ -99,13 +122,15 @@ class CharsetFont:
     cell_w = 8
 
     def __init__(self, sheet_path, lower: bool = True) -> None:
+        """Load the glyph sheet; ``lower`` prints text in lower case."""
         sheet = pygame.image.load(str(sheet_path))
         self._masks = [pygame.mask.from_surface(sheet.subsurface((8 * i, 0, 8, 8)))
                        for i in range(sheet.get_width() // 8)]
         self.lower = lower
-        self._cache: dict[tuple[str, tuple[int, int, int]], pygame.Surface] = {}
+        self._cache: dict[tuple[str, RGB], pygame.Surface] = {}
 
-    def _glyph(self, ch: str, colour: tuple[int, int, int]) -> pygame.Surface | None:
+    def _glyph(self, ch: str, colour: RGB) -> pygame.Surface | None:
+        """One character in ``colour``, cached; None outside the charset."""
         code = ord(ch) - 0x20
         if not 0 <= code < len(self._masks):
             return None
@@ -115,7 +140,8 @@ class CharsetFont:
                 setcolor=(*colour, 255), unsetcolor=(0, 0, 0, 0))
         return self._cache[key]
 
-    def render(self, text: str, colour: tuple[int, int, int]) -> pygame.Surface:
+    def render(self, text: str, colour: RGB) -> pygame.Surface:
+        """``text``, lower-cased unless the font was made with ``lower=False``."""
         if self.lower:
             text = text.lower()
         out = pygame.Surface((max(1, len(text)) * 8, 8), pygame.SRCALPHA)

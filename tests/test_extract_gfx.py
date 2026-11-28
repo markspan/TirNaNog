@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import os
 import struct
-import sys
 from pathlib import Path
 
 import pytest
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
-sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
 import pygame  # noqa: E402
-from extract_gfx import BITMAP_DATA, BITMAP_TABLE, bitmap  # noqa: E402
 
-from tirnanog.render.sprites import PAINTERS, SpriteBank  # noqa: E402
+from tirnanog.original.addresses import BITMAP_DATA, BITMAP_TABLE  # noqa: E402
+from tirnanog.original.graphics import bitmap, extract  # noqa: E402
+from tirnanog.original.memory import Memory, load_tap  # noqa: E402
+from tirnanog.render.placeholders import PAINTERS  # noqa: E402
+from tirnanog.render.sprites import SpriteBank  # noqa: E402
 
 TAP = os.environ.get("TNN_TAP")
 
@@ -45,9 +46,7 @@ def test_sprite_name_alternatives_fall_back_in_order(tmp_path):
 
 @pytest.mark.skipif(not TAP, reason="set TNN_TAP to your TIRNANOG.TAP to run")
 def test_extracted_sheets_load_in_the_sprite_bank(tmp_path):
-    from extract_gfx import extract
-    from extract_tnn import load_memory
-    stats = extract(bytes(load_memory(Path(TAP))), tmp_path)
+    stats = extract(bytes(load_tap(Path(TAP))), tmp_path)
     assert stats == {"bitmaps": 201, "hero_frames": 20, "sidhe_frames": 7}
     pygame.init()
     bank = SpriteBank(tmp_path)
@@ -58,7 +57,8 @@ def test_extracted_sheets_load_in_the_sprite_bank(tmp_path):
 
 
 def test_attribute_colours_follow_the_spectrum_layout():
-    from tirnanog.render.stage import _gfx_index, attr_colours
+    from tirnanog.render.bitmaps import gfx_index as _gfx_index
+    from tirnanog.render.palette import attr_colours
     assert attr_colours(0x28) == ((0, 0, 0), (0, 0xD7, 0xD7))        # black on cyan
     assert attr_colours(0x70)[1] == (0xFF, 0xFF, 0)                    # bright yellow paper
     assert _gfx_index("gfx_7d|sword") == 0x7D and _gfx_index("sword") is None
@@ -66,16 +66,12 @@ def test_attribute_colours_follow_the_spectrum_layout():
 
 @pytest.mark.skipif(not TAP, reason="set TNN_TAP to your TIRNANOG.TAP to run")
 def test_stage_renderer_draws_the_original_backdrop(tmp_path):
-    from extract_gfx import extract
-    from extract_tnn import load_memory
-    from extract_world import Memory, build
-
     from tirnanog.geometry import Facing
-    from tirnanog.render.sprites import SpriteBank
+    from tirnanog.original.builder import build
     from tirnanog.render.stage import StageRenderer
     from tirnanog.world.loader import world_from_dict
 
-    mem = load_memory(Path(TAP))
+    mem = load_tap(Path(TAP))
     extract(bytes(mem), tmp_path)
     world_data, _ = build(Memory(mem))
     world = world_from_dict(world_data)
