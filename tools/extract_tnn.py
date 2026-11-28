@@ -22,8 +22,8 @@ Findings so far (ZX Spectrum 48K release, CODE block 38674 bytes @ 0x5E24):
   containers (e.g. Dhomnuil's sword, the antlers behind the ring door).
 * Hero state block around 0xDFB0; 0xDFC5 changes as he walks.
 
-Still unknown: the road geometry (connections, lengths, door positions),
-the meaning of the 10 location params, and the creature table.
+The location records are the area records at 0xE010 seen from +8; road
+geometry, doors and the full record layout are decoded by extract_world.py.
 """
 
 from __future__ import annotations

@@ -20,28 +20,85 @@ without them drops into the ROM editor.
 
 Lowercase ASCII, `+` = line break, `^` = terminator. No compression.
 
-## Location records (confirmed)
+## Sources
 
-22 named records, 26 bytes each, from 0xE018:
+Besides our own tracing, the community SkoolKit disassembly by Michael Cook
+(github.com/mrcook/zx-spectrum-games, `tir-na-nog/`; HTML at
+luny.co.uk/sinclair/gargoyle/tirdis) labels most routines and data. It is
+read for reference only; nothing from it is copied into this repository.
+Every format below was checked against the data by `tools/extract_world.py`.
+
+## Area records (confirmed)
+
+23 records of 26 bytes at 0xE010; area index n (1-based) is at
+0xE010 + 26*(n-1). On entry the record is copied to 0xDFDF.
 
 ```
-+0  word  pointer to object-list head slot (into table at 0xEF0D)
-+2  10 B  parameters (meaning unknown; byte 0 looks like a 0-3 rotation)
-+12 word  pointer to name text
-+14 word  ?
-+16 word  ?
-+18 4xword scenery descriptor pointers (probably one per view direction)
++0  word  scenery item list          +11 word  creature (Sidhe) list
++2  word  scenery string list        +13 byte  background type
++4  word  east-west road table       +14 byte  background colour
++6  word  north-south road table     +15 byte  ?
++8  word  object-list slot           +16 4xb   neighbour on local side 0..3
++10 byte  compass offset (rot)       +20 word  name text, +22/+24 ?
 ```
 
-Confirmed against published walkthroughs: the object list of Glasmarsh holds
-the Daisy, Lava Flats the Ring, Ice Cave the Ice and a Half Torc, Dun
-Dhomnuil the Honeycomb, An Lin the Halberd and the "finger" Scroll.
+* Each area is a 512 x 512 square in its own frame: `u` east, `v` south,
+  positions stored as half values (0..255; one step is 8 units). The hero
+  is at ($DFC5, $DFC3) = (u, v) in full units.
+* True compass = local + rot. Rotating the local frame clockwise by `rot`
+  quarter turns lets one road table serve several areas.
+* Neighbour on local side k lies in true direction (k + rot) & 3; 0 = none.
+  The overworld is a 3 x 3 grid around Central Plain (index 1, rot 0):
+  Badhelm, Lon Liath, Stormbase / Plain of Lies, Central Plain, Tir Clachan /
+  Lava Flats, Slige Warrens, Glasmarsh. The four edge areas share one road
+  table (rot 0..3), the four corners another, and the interiors Ceardach
+  Calum, Forest of Cern, Dun Dhomnuil and An Lin reuse the corner table,
+  Tir Falamh the Central Plain table.
+* The hero starts in area 5 (Altar of the Seal) at (u, v) = (140, 100).
+
+## Road tables (confirmed)
+
+4-byte records `[area filter][axis][start][end]`, sorted by axis; an axis of
+0xFF ends the table. Filter 0 = every area using the table, otherwise only
+that area index. Values are half units. In the table at +4 the axis is `v`
+(east-west roads), in the one at +6 it is `u`. Self-check: all 24 road ends
+on inner area borders meet a road in the neighbouring area; the other seven
+axis/rotation conventions get at most 12 of 24.
+
+## Doors and caves (confirmed)
+
+Scenery strings: `[v][u][cols][area filter][n][n item bitmaps][exit count]`
+then 12-byte exit records; a 0 first byte ends the list.
+
+```
++0 v, +1 u   door position (scenery beside the road; snap to the road)
++2           bitmap of the door
++3           high nibble: side of the road (camera direction it is drawn in)
++4           0x80 = invisible door (drawn only while $DFCE bit 7 is set);
+             low nibble type: 0 area, 1 one-room cave, 2..4 passage
++5           lock: gfx id of the object that opens it (0 = open)
++6           only in this area (0 = all); also selects the cave object lists
++7           type 0: target area index
++8 v', +9 u' type 0: arrival position; type 1: cave object-list index
++10          type 0: arrival camera (+/-1 by walking direction)
++10/+11      types 2..4: pointer to the exit record at the other end
+```
+
+* Exit check (0x89E0) compares only the along-road coordinate (+/-12).
+* Cave objects: slot = (+6 ? 0xEF55 : area slot) + 2 * byte 9.
+* Passages are a single road of 196, 140 or 222 units (types 2, 3, 4).
+* Tir Falamh (index 17) is special-cased on entry (0x8AC2): its exit is
+  rewritten to return you where you came from.
+* The Glasmarsh/An Lin doors take gfx 0x92, the Stone of Fal, which is
+  in no object list, so an action must create it (probably the trade
+  with Sgorr Brag for the halberd).
 
 ## Object records (confirmed structure, field meaning partly inferred)
 
 66 list heads at 0xEF0D. Each record: `b0 b1 gfx attr next(word) name^`.
 
-* `b0, b1`: position; many container items share (50, 96).
+* `b0, b1`: position (v, u) in half units in the owning area or cave;
+  cave contents sit on the cave road at v = 50.
 * `gfx`: graphic id (all Bones are 0xA4, all Scrolls 0x78).
 * `attr` bits seen: 0x01 on every weapon; 0x40 on the four Oracle ores;
   0x10 on Spade, Feather, Halberd; 0x02 Lugh's Spear; 0x04 Book; 0x0A Cauldron.
@@ -54,21 +111,28 @@ Dhomnuil the Honeycomb, An Lin the Halberd and the "finger" Scroll.
 
 ## Still unknown
 
-* Road geometry: segment table, junctions, lengths, door positions.
-  Next step: trace reads while rotating at a junction and when crossing a
-  location boundary (static reads on a straight road are only 0xECAF-0xECC7
-  and 0xCF67-0xCF85).
-* Creature table and behaviour (POKEs hint at 0x85BA and 0x83BF for Sidhe).
-* Meaning of the location parameters and of `attr` bits beyond the above.
+* Creature table and behaviour (per-area list at area +11; POKEs hint at
+  0x85BA and 0x83BF for Sidhe).
+* The action table (drops, trades, digs, the seal) and scenery art.
+* Meaning of area bytes +15, +22, +24 and of `attr` bits beyond the above.
 
 ## Tools
 
 * `tools/extract_tnn.py`: TAP -> JSON (locations, objects, texts).
+* `tools/extract_world.py`: TAP -> playable world (roads, objects, doors,
+  cave and passage rooms) plus a report and an optional map drawing.
 * `tools/re/specharness.py`: headless Spectrum on SkoolKit's C simulator:
   hold keys for N frames, screenshot, and trace memory reads on the Python
   core. Requires `pip install skoolkit`.
 
-## Printed map (Crash/Zzap! "The Map")
+## Printed maps
+
+Superseded for geometry by the decoded road tables, but still useful for
+names and cross-checking. Besides the painted Crash/Zzap! map there are
+the Crash #27 line map, the Micromania region maps and a fan-made
+per-region schematic with objects and keys (all in the local cache).
+
+### Crash/Zzap! "The Map"
 
 * Perspective: north-south roads meet at a vanishing point about 575 px above
   the scan's top edge; east-west roads are parallel within 1 degree.

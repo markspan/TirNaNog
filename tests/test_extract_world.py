@@ -1,0 +1,74 @@
+"""Tests for the binary road/door decoder (synthetic data; TAP test is opt-in)."""
+
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
+
+from extract_world import Frame, check, edge, grid_layout, snap  # noqa: E402
+
+TAP = os.environ.get("TNN_TAP")
+
+
+def test_frame_rotation_turns_local_north_clockwise():
+    f0, f1 = Frame((0, 0), 0), Frame((0, 0), 1)
+    # Local "north" is decreasing v. Unrotated it points up, rotated once east.
+    (x0, y0), (x1, y1) = f0.raw(127.5, 0), f0.raw(127.5, 255)
+    assert x0 == x1 and y0 > y1
+    (x0, y0), (x1, y1) = f1.raw(127.5, 0), f1.raw(127.5, 255)
+    assert y0 == y1 and x0 > x1
+    assert f1.facing(0) == "E" and f1.facing(3) == "N"
+
+
+def test_grid_layout_uses_rotated_exits():
+    # 1's north side leads to 2. Area 2 is rotated once, so the way back
+    # south is its local side 1 ((1 + 1) & 3 = 2), and its local side 2
+    # ((2 + 1) & 3 = 3) is true west, where area 3 must appear.
+    areas = {1: {"exits": [2, 0, 0, 0], "rot": 0},
+             2: {"exits": [0, 1, 3, 0], "rot": 1},
+             3: {"exits": [0, 0, 0, 0], "rot": 0}}
+    assert grid_layout(areas) == {1: (0, 0), 2: (0, 1), 3: (-1, 1)}
+
+
+def test_border_check_matches_roads_across_areas():
+    # Two areas side by side, an east-west road crossing the shared border.
+    areas = {1: {"exits": [0, 2, 0, 0], "rot": 0, "ew": [(100, 10, 255)], "ns": []},
+             2: {"exits": [0, 0, 0, 1], "rot": 0, "ew": [(100, 0, 90)], "ns": []}}
+    grid = grid_layout(areas)
+    assert grid == {1: (0, 0), 2: (1, 0)}
+    assert check(areas, grid) == {"border_road_ends_matched": 2, "unmatched": 0}
+    areas[2]["ew"] = [(140, 0, 90)]          # misaligned: must be reported
+    assert check(areas, grid)["unmatched"] == 2
+
+
+def test_snap_pulls_door_onto_nearest_road():
+    area = {"ew": [(50, 50, 98)], "ns": [(120, 0, 40)]}
+    assert snap(area, 70, 46) == (70, 50, 4)
+    assert snap(area, 124, 20) == (120, 20, 4)
+    assert edge(0) == -0.5 and edge(255) == 255.5 and edge(7) == 7
+
+
+@pytest.mark.skipif(not TAP, reason="set TNN_TAP to your TIRNANOG.TAP to run")
+def test_decoded_world_from_tap_is_consistent_and_loads():
+    from extract_tnn import load_memory
+    from extract_world import Memory, build
+
+    from tirnanog.world.loader import world_from_dict
+
+    world, report = build(Memory(load_memory(Path(TAP))))
+    assert report["check"] == {"border_road_ends_matched": 24, "unmatched": 0,
+                               "door_snap_max_half_units": report["check"]["door_snap_max_half_units"],
+                               "door_snaps_over_8": 0}
+    grid = {a["name"]: list(a["grid"]) for a in report["areas"] if a["grid"]}
+    assert grid["central plain"] == [0, 0] and grid["badhelm"] == [-1, 1]
+    assert grid["glasmarsh"] == [1, -1]
+    names = {i["name"] for i in world["items"]}
+    assert {"DAISY", "HONEYCOMB", "LUGHS SPEAR", "FEATHER"} <= names
+    w = world_from_dict(world)
+    assert w.paths.contains(w.gateway)

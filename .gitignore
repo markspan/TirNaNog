@@ -7,3 +7,4 @@ assets/*.png
 *.TAP
 *.tap
 *.z80
+.venv/

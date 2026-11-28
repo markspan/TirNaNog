@@ -79,24 +79,30 @@ python tools/extract_tnn.py TIRNANOG.TAP
 TNN_TAP=TIRNANOG.TAP pytest      # also runs the extractor test
 ```
 
-## Road network from the printed map
+## Road network and doors from the game itself
 
-The printed map is a perspective view of a square grid. `tools/extract_roads.py`
-rectifies it (vanishing points of the two road families sent to infinity),
-detects roads with a matched filter for "bright core between two pen
-outlines", removes label scrolls, snaps junctions and finds the coloured
-door dots. `tools/map_to_world.py` turns that into a playable world file.
+`tools/extract_world.py` decodes the real roads, objects and doors from your
+TAP and writes a playable world to `.tnn_cache/original_world.json`:
 
 ```bash
-python tools/extract_roads.py tirmap.jpg            # -> .tnn_cache/roads_from_map.json + overlay
-python tools/map_to_world.py .tnn_cache/roads_from_map.json
-python -m tirnanog --map .tnn_cache/original_map_world.json
+python tools/extract_world.py TIRNANOG.TAP --png .tnn_cache/original_world.png
+python -m tirnanog --map .tnn_cache/original_world.json
 ```
 
-Current quality on the Crash map scan: 237 segments, 174 in the main
-connected network; 21 of roughly 60 door dots found. Known gaps: some short
-roads in the pale south, spurious bits on label scrolls, numbered portals
-not yet linked to their destinations. Check `.tnn_cache/roads_overlay.jpg`.
+The overworld is a 3 x 3 grid of square areas around Central Plain, built
+from three road tables reused in four rotations. Areas with no edge exits
+(Altar of the Seal, Cnoc Suil, Forest of Cern, Dun Dhomnuil, An Lin and the
+rest) are interiors reached through doors, and caves and passages get rooms
+of their own. The tool checks itself: every road that reaches an inner area
+border must meet a road on the other side (24 of 24 do). See
+`docs/reverse-engineering.md` for the formats; the opencv drawing needs
+`pip install opencv-python-headless`.
+
+Not yet decoded: creatures (Sidhe tables), scenery art, the action/puzzle
+table, and Tir Falamh's "return to where you came from" exit.
+
+The older `tools/extract_roads.py` + `tools/map_to_world.py` (road network
+traced from a scan of the printed map) are kept for cross-checking.
 
 ## Combat models
 
@@ -129,5 +135,5 @@ copyrighted, so do not commit or distribute them in this repo.
 * The original combat formula is not documented; `combat.py` uses a simple
   attack-versus-strength contest that is easy to replace.
 * The shade bar is a visible version of an internal state the original kept hidden.
-* The demo map, regions and puzzles were invented for this project; they are
-  not a transcription of the original map.
+* The bundled demo map, regions and puzzles were invented for this project.
+  The original layout is only ever read from your own TAP at runtime.
