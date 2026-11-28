@@ -5,6 +5,9 @@ Lookup order for a sprite name:
 1. ``assets/manifest.json`` entry (your own sheets or images), then
 2. a procedural painter registered in :data:`PAINTERS`.
 
+A name may list alternatives, ``"gfx_7d|sword"``: the first one found in
+the manifest wins, else the first painter, else the generic item icon.
+
 Manifest format::
 
     {
@@ -241,10 +244,18 @@ class SpriteBank:
 
     def _frame(self, name: str, index: int) -> pygame.Surface:
         if name not in self._frames:
-            paint = PAINTERS.get(name, PAINTERS["item"])
-            count = 1 + max(i for seq in ANIMS.get(name, {"s": [0]}).values() for i in seq)
-            self._frames[name] = [paint(i) for i in range(count)]
-            self._anims[name] = ANIMS.get(name, {"stand": [0]})
+            # "gfx_7d|sword": the first alternative the manifest or a
+            # painter provides, so maps can name original art and still
+            # look sensible without it.
+            options = name.split("|")
+            found = next((o for o in options if o in self._frames), None)
+            if found is not None:
+                self._frames[name], self._anims[name] = self._frames[found], self._anims[found]
+            else:
+                key = next((o for o in options if o in PAINTERS), "item")
+                count = 1 + max(i for seq in ANIMS.get(key, {"s": [0]}).values() for i in seq)
+                self._frames[name] = [PAINTERS[key](i) for i in range(count)]
+                self._anims[name] = ANIMS.get(key, {"stand": [0]})
         frames = self._frames[name]
         return frames[index % len(frames)]
 

@@ -104,6 +104,22 @@ table, and Tir Falamh's "return to where you came from" exit.
 The older `tools/extract_roads.py` + `tools/map_to_world.py` (road network
 traced from a scan of the printed map) are kept for cross-checking.
 
+## Original graphics
+
+`tools/extract_gfx.py` writes the game's own bitmaps from your TAP as sprite
+sheets plus a `manifest.json` (hero with masks, Sidhe, every object and
+scenery bitmap as `gfx_XX`). Maps name item art as `gfx_7d|sword`, which
+falls back to the placeholder when no extracted art is present.
+
+```bash
+python tools/extract_gfx.py TIRNANOG.TAP            # -> .tnn_cache/assets/
+python -m tirnanog --assets .tnn_cache/assets --map .tnn_cache/original_world.json
+```
+
+Still to do: the horizon strips and scenery rows beside the roads, and the
+per-area ink and paper colours (sprites currently use the black-on-cyan
+palette of the renderer).
+
 ## Combat models
 
 `--combat rpg` (default): an Elo-style rating that every victory raises,

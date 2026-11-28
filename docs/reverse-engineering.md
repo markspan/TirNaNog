@@ -93,6 +93,22 @@ then 12-byte exit records; a 0 first byte ends the list.
   in no object list, so an action must create it (probably the trade
   with Sgorr Brag for the halberd).
 
+## Bitmaps (confirmed)
+
+256 entries of 4 bytes at 0x9034: `[offset word][height in chars][width in
+chars]`; bit 7 of the height is a runtime "mirrored" flag. Pixels start at
+0x9436 + offset (the blitter at 0x7B47 adds 0x9436), one bit per pixel,
+`width` bytes per scan line, top to bottom. 201 entries are in use.
+
+* Hero frames 0x01-0x14: 0x01-0x0E walk, 0x0F-0x11 side standing
+  (0x10 = at rest, see $DFBF), 0x12/0x13 front and back, 0x14 thrust.
+  All face right. The mask for each frame is in the table at 0x7F87
+  (0x1F-0x28); masked pixels are cleared to paper before the ink is drawn.
+* Sidhe walk 0xB4-0xBA, cycled by 0x831A; drawn with OR or XOR, no mask.
+* An object's gfx byte is its bitmap index (daisy 0x95, key 0x8C, ...).
+* Scenery: doors 0x40/0x41, trees, stones and rocks around 0x3C-0x53,
+  horizon strips 0xD1-0xD5, compass 0xC9.
+
 ## Object records (confirmed structure, field meaning partly inferred)
 
 66 list heads at 0xEF0D. Each record: `b0 b1 gfx attr next(word) name^`.
@@ -121,6 +137,7 @@ then 12-byte exit records; a 0 first byte ends the list.
 * `tools/extract_tnn.py`: TAP -> JSON (locations, objects, texts).
 * `tools/extract_world.py`: TAP -> playable world (roads, objects, doors,
   cave and passage rooms) plus a report and an optional map drawing.
+* `tools/extract_gfx.py`: TAP -> sprite sheets and `manifest.json`.
 * `tools/re/specharness.py`: headless Spectrum on SkoolKit's C simulator:
   hold keys for N frames, screenshot, and trace memory reads on the Python
   core. Requires `pip install skoolkit`.

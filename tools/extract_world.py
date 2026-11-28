@@ -246,7 +246,7 @@ def build(mem: Memory) -> tuple[dict, dict]:
             tags = [t for bit, t in ((0x01, "weapon"), (0x40, "oracle"), (0x10, "tool"),
                                      (0x02, "spear"), (0x04, "book")) if o["attr"] & bit]
             item = {"id": iid, "name": o["name"].upper(), "pos": f(o["u"], o["v"]),
-                    "tags": tags + [f"gfx_{o['gfx']:02x}"], "sprite": sprite_for(o["name"])}
+                    "tags": tags + [f"gfx_{o['gfx']:02x}"], "sprite": f"gfx_{o['gfx']:02x}|{sprite_for(o['name'])}"}
             if o["attr"] & 0x01:
                 item["attack"] = 3
             if o["message"]:
