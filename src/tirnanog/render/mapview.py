@@ -6,8 +6,10 @@ the whole overworld; inside a cave, a passage or a building it is that
 interior alone, as doors are the only way between them. North is up.
 
 Only what the hero has seen is drawn (``systems.exploration`` keeps
-track), so the map fills in as he explores; ``MapWindow.reveal_all``
-shows everything. Drawn, in order:
+track), so the map fills in as he explores. For testing, ``reveal_all``
+(Shift+M, or ``MapWindow.reveal_all``) shows everything: every road,
+area and door, hidden doors in their own colour, objects and creatures.
+Drawn, in order:
 
 * the areas of the place he has been in, tinted by their backdrop (open
   land green, interiors and caves in their own ground colour) and named;
@@ -45,8 +47,9 @@ ROAD_COLOUR = SPECTRUM["bright_white"]
 EDGE_COLOUR = SPECTRUM["black"]
 DOOR_COLOUR = SPECTRUM["bright_cyan"]
 LOCKED_COLOUR = SPECTRUM["bright_red"]
+HIDDEN_COLOUR = SPECTRUM["bright_magenta"]
 ITEM_COLOUR = SPECTRUM["bright_yellow"]
-CREATURE_COLOUR = SPECTRUM["bright_magenta"]
+CREATURE_COLOUR = SPECTRUM["bright_blue"]
 HERO_COLOUR = SPECTRUM["bright_yellow"]
 LABEL_COLOUR = SPECTRUM["bright_white"]
 BACKGROUND = SPECTRUM["black"]
@@ -62,6 +65,12 @@ class Place:
     y0: float
     x1: float
     y1: float
+
+    def around(self, p: Vec2, reach: float = 1.0) -> bool:
+        """True if ``p`` lies within ``reach`` of the box around the roads
+        (a quick test for things that move)."""
+        return (self.x0 - reach <= p.x <= self.x1 + reach
+                and self.y0 - reach <= p.y <= self.y1 + reach)
 
     def distance(self, p: Vec2) -> float:
         """How far ``p`` is from the nearest of these roads."""
@@ -116,6 +125,7 @@ class MapView:
         """Label areas with ``font``; sizes and what to show come from ``settings``."""
         self.font = font
         self.settings = settings
+        self.reveal_all = settings.reveal_all   # show everything, seen or not
         self._places: tuple[int, list[Place]] | None = None
         self._cache: tuple[tuple, pygame.Surface, _Fit] | None = None
 
@@ -133,15 +143,16 @@ class MapView:
         if place is None:
             surface.fill(BACKGROUND)
             return
-        key = (id(place), surface.get_size(), len(world.seen_roads), len(world.seen_doors),
-               len(world.seen_areas), world.hero_sees_hidden(),
+        key = (id(place), surface.get_size(), self.reveal_all, len(world.seen_roads),
+               len(world.seen_doors), len(world.seen_areas), world.hero_sees_hidden(),
                tuple(d.locked for d in world.doors.values()))
-        if self.settings.show_items or self.settings.show_creatures or                 self._cache is None or self._cache[0] != key:
+        if self._cache is None or self._cache[0] != key:
             picture = pygame.Surface(surface.get_size())
             view = self._draw_place(picture, world, place)
             self._cache = (key, picture, view)
         _, picture, view = self._cache
         surface.blit(picture, (0, 0))
+        self._things(surface, view, world, place)
         self._hero(surface, view, world)
 
     def _draw_place(self, surface: pygame.Surface, world: World, place: Place) -> _Fit:
@@ -153,7 +164,7 @@ class MapView:
         for r in regions:
             box = [min(box[0], r.x0), min(box[1], r.y0), max(box[2], r.x1), max(box[3], r.y1)]
         view = _Fit(box, surface.get_size(), self.settings.margin, self.settings.max_scale)
-        everything = self.settings.reveal_all
+        everything = self.reveal_all
         for r in regions:
             if everything or r.name in world.seen_areas:
                 self._region(surface, view, r)
@@ -162,15 +173,19 @@ class MapView:
             for a, b in ([(s.a, s.b)] if everything else _seen_runs(s, world.seen_roads)):
                 pygame.draw.line(surface, ROAD_COLOUR, view.px(a), view.px(b), width)
         self._doors(surface, view, world, place)
-        if self.settings.show_items:
-            for item in world.items.values():
-                if item.pos is not None and place.distance(item.pos) < 1:
-                    pygame.draw.circle(surface, ITEM_COLOUR, view.px(item.pos), 3)
-        if self.settings.show_creatures:
-            for c in world.creatures.values():
-                if c.present and place.distance(c.pos) < 1:
-                    pygame.draw.circle(surface, CREATURE_COLOUR, view.px(c.pos), 4)
         return view
+
+    def _things(self, surface: pygame.Surface, view: _Fit, world: World, place: Place) -> None:
+        """Objects lying about and creatures, if shown (they move, so
+        they are drawn every frame)."""
+        if self.reveal_all or self.settings.show_items:
+            for item in world.items.values():
+                if item.pos is not None and place.around(item.pos):
+                    pygame.draw.circle(surface, ITEM_COLOUR, view.px(item.pos), 3)
+        if self.reveal_all or self.settings.show_creatures:
+            for c in world.creatures.values():
+                if c.present and place.around(c.pos):
+                    pygame.draw.circle(surface, CREATURE_COLOUR, view.px(c.pos), 4)
 
     # ------------------------------------------------------------ parts
     def _region(self, surface: pygame.Surface, view: _Fit, r) -> None:
@@ -197,13 +212,13 @@ class MapView:
         """A tick for each door off these roads, the way it leads."""
         length = max(self.settings.door_length, view.scale * DOOR_DEPTH)
         for d in world.doors.values():
-            shown = (d.visible or world.hero_sees_hidden()) if self.settings.reveal_all                 else d.id in world.seen_doors
-            if not shown or place.distance(d.pos) > 1e-3:
+            if not (self.reveal_all or d.id in world.seen_doors) or place.distance(d.pos) > 1e-3:
                 continue
             start = view.px(d.pos)
             v = d.direction.vector
             end = (start[0] + v.x * length, start[1] - v.y * length)
-            pygame.draw.line(surface, LOCKED_COLOUR if d.locked else DOOR_COLOUR, start, end, 3)
+            colour = LOCKED_COLOUR if d.locked else DOOR_COLOUR if d.visible else HIDDEN_COLOUR
+            pygame.draw.line(surface, colour, start, end, 3)
 
     def _hero(self, surface: pygame.Surface, view: _Fit, world: World) -> None:
         """A triangle the way he walks and a line the way the view looks."""

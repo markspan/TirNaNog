@@ -196,8 +196,12 @@ class App:
             closed = {w.id for w in inp.closed}
             if inp.quit or Action.QUIT in inp.pressed or self.main_window.id in closed:
                 break
-            if Action.MAP in inp.pressed or (self.map_window and self.map_window.id in closed):
+            if self.map_window and self.map_window.id in closed:
                 self.toggle_map()
+            if Action.MAP in inp.pressed:
+                self.toggle_map()
+            if Action.MAP_ALL in inp.pressed:
+                self.toggle_map(reveal_all=True)
             self.sim.step(dt, inp)
             self.hud.update(dt)
             self.draw()
@@ -216,12 +220,18 @@ class App:
             self.map_view.draw(self.map_window.get_surface(), self.sim.world)
             self.map_window.flip()
 
-    def toggle_map(self) -> None:
-        """Open the live map in a window of its own, or close it."""
+    def toggle_map(self, reveal_all: bool = False) -> None:
+        """Open the live map in a window of its own, or close it. With
+        ``reveal_all`` (Shift+M, for testing) it shows everything; an open
+        map showing only what was seen switches to everything instead."""
+        if self.map_window is not None and reveal_all and not self.map_view.reveal_all:
+            self.map_view.reveal_all = True
+            return
         if self.map_window is not None:
             self.map_window.destroy()
             self.map_window = None
             return
+        self.map_view.reveal_all = reveal_all or self.map_settings.reveal_all
         s = self.map_settings
         self.map_window = pygame.Window(s.title, (s.width, s.height), resizable=True)
         self.main_window.focus()                # keep the keys on the game

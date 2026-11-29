@@ -106,3 +106,14 @@ def test_the_map_knows_only_what_has_been_on_screen():
         sim.step(0.02, InputState(held={Action.WALK_LEFT}))
     assert w.hero.pos.x < -6 and grid(Vec2(-10, 0)) in w.seen_roads
     assert not w.seen_doors                                       # the hidden door stays hidden
+
+
+def test_shift_m_asks_for_the_whole_map():
+    import pygame
+    from tirnanog.input import Action, InputMapper
+    pygame.display.init()
+    pygame.display.set_mode((8, 8))
+    mapper = InputMapper()
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=0))
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=pygame.KMOD_LSHIFT))
+    assert mapper.poll().pressed == [Action.MAP, Action.MAP_ALL]

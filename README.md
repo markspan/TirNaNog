@@ -24,6 +24,7 @@ pytest                             # headless; includes a scripted full playthro
 | R / P | auto-run / freeze |
 | F5 / F9 | save / restore |
 | M | open / close the live map: only the roads, doors and areas you have seen |
+| Shift+M | the map showing everything, hidden doors, objects and creatures too (for testing) |
 | Esc | quit |
 
 ## Architecture
