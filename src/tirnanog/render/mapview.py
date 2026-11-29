@@ -1,14 +1,18 @@
 """A live top-down map of the world, for the map window (key M).
 
-The map shows the *place* the hero is in: the roads joined to his own
-without going through a door, with the areas they cross. Outside that is
-the whole overworld; inside a cave, a passage or a building it is that
-interior alone, as doors are the only way between them. North is up.
+The map shows the *place* the hero is in: his area and every area that
+borders it, and the ones bordering those, as one map with all their
+roads. Outside that is the whole overworld; a cave, a passage or a
+building borders nothing, so inside one the map is that interior alone
+(doors are the only way between them). Roads outside every area (maps
+without areas) make places of their own, by the roads they join. North
+is up.
 
 Only what the hero has seen is drawn (``systems.exploration`` keeps
 track), so the map fills in as he explores. For testing, ``reveal_all``
 (Shift+M, or ``MapWindow.reveal_all``) shows everything: every road,
-area and door, hidden doors in their own colour, objects and creatures.
+area and door, hidden doors in their own colour, objects and creatures,
+each Sidhe as a red arrow the way it walks.
 Drawn, in order:
 
 * the areas of the place he has been in, tinted by their backdrop (open
@@ -29,14 +33,13 @@ changes or the window is resized.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from dataclasses import dataclass
 
 import pygame
 
 from ..config import DEFAULT, MapWindow
 from ..geometry import STEP, Facing, Vec2
-from ..world.model import DOOR_DEPTH, World
+from ..world.model import DOOR_DEPTH, Region, World
 from ..world.paths import Segment
 from .fonts import Font
 from .palette import SPECTRUM, attr_colours
@@ -50,6 +53,8 @@ LOCKED_COLOUR = SPECTRUM["bright_red"]
 HIDDEN_COLOUR = SPECTRUM["bright_magenta"]
 ITEM_COLOUR = SPECTRUM["bright_yellow"]
 CREATURE_COLOUR = SPECTRUM["bright_blue"]
+SIDHE_COLOUR = SPECTRUM["bright_red"]
+OUTLINE = SPECTRUM["bright_white"]
 HERO_COLOUR = SPECTRUM["bright_yellow"]
 LABEL_COLOUR = SPECTRUM["bright_white"]
 BACKGROUND = SPECTRUM["black"]
@@ -58,8 +63,9 @@ DIM = 0.55          # areas are drawn at this fraction of their colour
 
 @dataclass(frozen=True)
 class Place:
-    """Roads joined without doors, and the box around them."""
+    """Areas that border each other, their roads and the box around all."""
 
+    regions: tuple[Region, ...]
     segments: tuple[Segment, ...]
     x0: float
     y0: float
@@ -67,14 +73,18 @@ class Place:
     y1: float
 
     def around(self, p: Vec2, reach: float = 1.0) -> bool:
-        """True if ``p`` lies within ``reach`` of the box around the roads
-        (a quick test for things that move)."""
+        """True if ``p`` lies within ``reach`` of the box (a quick test for
+        things that move)."""
         return (self.x0 - reach <= p.x <= self.x1 + reach
                 and self.y0 - reach <= p.y <= self.y1 + reach)
 
+    def contains(self, p: Vec2) -> bool:
+        """True if ``p`` is in one of the areas."""
+        return any(r.contains(p) for r in self.regions)
+
     def distance(self, p: Vec2) -> float:
         """How far ``p`` is from the nearest of these roads."""
-        return min(_segment_distance(s, p) for s in self.segments)
+        return min((_segment_distance(s, p) for s in self.segments), default=float("inf"))
 
 
 def _segment_distance(s: Segment, p: Vec2) -> float:
@@ -84,30 +94,69 @@ def _segment_distance(s: Segment, p: Vec2) -> float:
     return Vec2(x, y).distance(p)
 
 
-def places(segments: Iterable[Segment]) -> list[Place]:
-    """Split the roads into places: groups that touch or cross."""
-    segs = list(segments)
-    parent = list(range(len(segs)))
+class _Groups:
+    """Union-find over ``n`` items."""
 
-    def root(i: int) -> int:
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
+    def __init__(self, n: int) -> None:
+        self.parent = list(range(n))
+
+    def root(self, i: int) -> int:
+        """The representative of ``i``'s group."""
+        while self.parent[i] != i:
+            self.parent[i] = self.parent[self.parent[i]]
+            i = self.parent[i]
         return i
 
-    for i, a in enumerate(segs):
-        for j in range(i + 1, len(segs)):
-            if _touch(a, segs[j]):
-                parent[root(i)] = root(j)
-    groups: dict[int, list[Segment]] = {}
-    for i, s in enumerate(segs):
-        groups.setdefault(root(i), []).append(s)
-    out = []
-    for group in groups.values():
-        xs = [c for s in group for c in (s.a.x, s.b.x)]
-        ys = [c for s in group for c in (s.a.y, s.b.y)]
-        out.append(Place(tuple(group), min(xs), min(ys), max(xs), max(ys)))
-    return out
+    def join(self, i: int, j: int) -> None:
+        """Put ``i`` and ``j`` in one group."""
+        self.parent[self.root(i)] = self.root(j)
+
+
+def places(world: World) -> list[Place]:
+    """Split the map into places: areas that border each other (sharing
+    a stretch of edge, not just a corner) with the roads in them; roads
+    in no area are grouped by the roads they join."""
+    regions = list(world.regions)
+    groups = _Groups(len(regions))
+    for i, a in enumerate(regions):
+        for j in range(i + 1, len(regions)):
+            if _border(a, regions[j]):
+                groups.join(i, j)
+    by_root: dict[int, tuple[list[Region], list[Segment]]] = {}
+    for i, r in enumerate(regions):
+        by_root.setdefault(groups.root(i), ([], []))[0].append(r)
+    loose: list[Segment] = []
+    for seg in world.segments:
+        mid = (seg.a + seg.b) * 0.5
+        i = next((i for i, r in enumerate(regions) if r.contains(mid)), None)
+        if i is None:
+            loose.append(seg)
+        else:
+            by_root[groups.root(i)][1].append(seg)
+    found = [_place(rs, segs) for rs, segs in by_root.values()]
+    roads = _Groups(len(loose))
+    for i, a in enumerate(loose):
+        for j in range(i + 1, len(loose)):
+            if _touch(a, loose[j]):
+                roads.join(i, j)
+    by_road: dict[int, list[Segment]] = {}
+    for i, seg in enumerate(loose):
+        by_road.setdefault(roads.root(i), []).append(seg)
+    return found + [_place([], segs) for segs in by_road.values()]
+
+
+def _place(regions: list[Region], segments: list[Segment]) -> Place:
+    """A place from its areas and roads, with the box around both."""
+    xs = [c for s in segments for c in (s.a.x, s.b.x)] + [c for r in regions for c in (r.x0, r.x1)]
+    ys = [c for s in segments for c in (s.a.y, s.b.y)] + [c for r in regions for c in (r.y0, r.y1)]
+    return Place(tuple(regions), tuple(segments), min(xs), min(ys), max(xs), max(ys))
+
+
+def _border(a: Region, b: Region, eps: float = 1e-3) -> bool:
+    """True if two areas share a stretch of edge."""
+    overlap_x = min(a.x1, b.x1) - max(a.x0, b.x0)
+    overlap_y = min(a.y1, b.y1) - max(a.y0, b.y0)
+    return (overlap_x > eps and overlap_y >= -eps) or (overlap_y > eps and overlap_x >= -eps)
 
 
 def _touch(a: Segment, b: Segment, eps: float = 1e-6) -> bool:
@@ -130,12 +179,17 @@ class MapView:
         self._cache: tuple[tuple, pygame.Surface, _Fit] | None = None
 
     def place_of(self, world: World) -> Place | None:
-        """The place whose roads are nearest the hero."""
-        key = id(world.segments)
+        """The place whose area the hero is in, else the one whose roads
+        are nearest him."""
+        key = (id(world.segments), id(world.regions))
         if self._places is None or self._places[0] != key:
-            self._places = (key, places(world.segments))
+            self._places = (key, places(world))
         found = self._places[1]
-        return min(found, key=lambda p: p.distance(world.hero.pos)) if found else None
+        hero = world.road_anchor()
+        inside = next((p for p in found if p.contains(hero)), None)
+        if inside is not None or not found:
+            return inside
+        return min(found, key=lambda p: p.distance(hero))
 
     def draw(self, surface: pygame.Surface, world: World) -> None:
         """Draw the hero's place onto the whole of ``surface``."""
@@ -158,14 +212,10 @@ class MapView:
     def _draw_place(self, surface: pygame.Surface, world: World, place: Place) -> _Fit:
         """Everything but the hero; returns the fit used."""
         surface.fill(BACKGROUND)
-        regions = [r for r in world.regions
-                   if r.x0 < place.x1 and r.x1 > place.x0 and r.y0 < place.y1 and r.y1 > place.y0]
         box = [place.x0, place.y0, place.x1, place.y1]
-        for r in regions:
-            box = [min(box[0], r.x0), min(box[1], r.y0), max(box[2], r.x1), max(box[3], r.y1)]
         view = _Fit(box, surface.get_size(), self.settings.margin, self.settings.max_scale)
         everything = self.reveal_all
-        for r in regions:
+        for r in place.regions:
             if everything or r.name in world.seen_areas:
                 self._region(surface, view, r)
         width = max(1, round(view.scale * self.settings.road_width))
@@ -180,12 +230,19 @@ class MapView:
         they are drawn every frame)."""
         if self.reveal_all or self.settings.show_items:
             for item in world.items.values():
-                if item.pos is not None and place.around(item.pos):
+                if item.pos is not None and self._at(place, item.pos):
                     pygame.draw.circle(surface, ITEM_COLOUR, view.px(item.pos), 3)
         if self.reveal_all or self.settings.show_creatures:
             for c in world.creatures.values():
-                if c.present and place.around(c.pos):
-                    pygame.draw.circle(surface, CREATURE_COLOUR, view.px(c.pos), 4)
+                if not (c.present and self._at(place, c.pos)):
+                    continue
+                x, y = view.px(c.pos)
+                if c.hunts:                     # a Sidhe: where it is and where it goes
+                    arrow = _arrow(x, y, c.heading, self.settings.hero_size)
+                    pygame.draw.polygon(surface, SIDHE_COLOUR, arrow)
+                    pygame.draw.polygon(surface, OUTLINE, arrow, 1)
+                else:
+                    pygame.draw.circle(surface, CREATURE_COLOUR, (x, y), 4)
 
     # ------------------------------------------------------------ parts
     def _region(self, surface: pygame.Surface, view: _Fit, r) -> None:
@@ -219,6 +276,14 @@ class MapView:
             end = (start[0] + v.x * length, start[1] - v.y * length)
             colour = LOCKED_COLOUR if d.locked else DOOR_COLOUR if d.visible else HIDDEN_COLOUR
             pygame.draw.line(surface, colour, start, end, 3)
+
+    @staticmethod
+    def _at(place: Place, p: Vec2) -> bool:
+        """True if ``p`` belongs on this place's map: in one of its areas,
+        or (with no areas) on its roads."""
+        if place.regions:
+            return place.around(p, 0.0) and place.contains(p)
+        return place.distance(p) < 1e-3
 
     def _hero(self, surface: pygame.Surface, view: _Fit, world: World) -> None:
         """A triangle the way he walks and a line the way the view looks."""

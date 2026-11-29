@@ -71,14 +71,14 @@ def test_the_map_shows_the_heros_place_and_follows_him():
                          "regions": [{"name": "OUT", "rect": [-6, -1, 6, 6]},
                                      {"name": "CAVE", "rect": [99, -6, 101, 6], "style": {"bg": 2}}],
                          "doors": [{"id": "d", "pos": [5, 0], "direction": "E", "target": [100, 0]}]})
-    assert len(places(w.segments)) == 2                 # outside, and the cave behind the door
+    assert len(places(w)) == 2                          # outside, and the cave behind the door
     view = MapView(BitmapFont())
-    assert view.place_of(w).x1 == 5
+    assert [r.name for r in view.place_of(w).regions] == ["OUT"]
     surf = pygame.Surface((300, 300))
     view.draw(surf, w)
     yellow = sum(surf.get_at((x, y))[:3] == HERO_COLOUR for x in range(300) for y in range(300))
     w.hero.pos = Vec2(100, 2)                           # through the door: the cave alone
-    assert view.place_of(w).x0 == 100
+    assert [r.name for r in view.place_of(w).regions] == ["CAVE"]
     view.draw(surf, w)
     assert yellow > 0
 
@@ -117,3 +117,19 @@ def test_shift_m_asks_for_the_whole_map():
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=0))
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=pygame.KMOD_LSHIFT))
     assert mapper.poll().pressed == [Action.MAP, Action.MAP_ALL]
+
+
+
+def test_areas_that_border_each_other_make_one_map():
+    from tirnanog.render.mapview import places
+    from tirnanog.world.loader import world_from_dict
+    w = world_from_dict({"gateway": {"pos": [1, 5], "facing": "N"},
+                         "paths": [[[1, 5], [9, 5]], [[11, 5], [19, 5]], [[1, 15], [9, 15]],
+                                   [[31, 5], [39, 5]]],
+                         "regions": [{"name": "A", "rect": [0, 0, 10, 10]},
+                                     {"name": "B", "rect": [10, 0, 20, 10]},       # beside A
+                                     {"name": "C", "rect": [0, 10, 10, 20]},       # above A
+                                     {"name": "D", "rect": [20, 10, 30, 20]},      # a corner only
+                                     {"name": "E", "rect": [30, 0, 40, 10]}]})     # apart
+    found = {tuple(sorted(r.name for r in p.regions)): len(p.segments) for p in places(w)}
+    assert found == {("A", "B", "C"): 3, ("D",): 0, ("E",): 1}
