@@ -23,6 +23,7 @@ pytest                             # headless; includes a scripted full playthro
 | Space | thrust with the selected object |
 | R / P | auto-run / freeze |
 | F5 / F9 | save / restore |
+| M | open / close the live map: only the roads, doors and areas you have seen |
 | Esc | quit |
 
 ## Architecture
@@ -51,6 +52,7 @@ src/tirnanog/
     combat.py        fights with ordinary creatures (Elo / classic), banishing, death
     actions.py       the original's actions: weed, faces, wights, Nathair, Altar, ...
     traps.py         a caught hero: pushed back, drops what he holds
+    exploration.py   what has been on screen, for the map
   render/
     stage.py         the original's screen, built from:
       bitmaps.py       the extracted bitmaps and a one-bit ink layer
@@ -62,6 +64,7 @@ src/tirnanog/
     sprites.py       SpriteBank: manifest-driven art (placeholders.py as fallback)
     fonts.py         the original charset or a built-in 5x7 font
     hud.py           status panel: pockets, location, turning compass, messages, shade
+    mapview.py       the live map window: the hero's place from above, north up
   original/          decoding the player's own TAP (nothing is committed):
     memory.py        TAP -> 64 KiB memory image
     addresses.py     the game's memory map

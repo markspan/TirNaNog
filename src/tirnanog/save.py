@@ -47,6 +47,8 @@ def snapshot(world: World) -> dict[str, Any]:
         "marked": {a.id: [s["gfx"] for s in a.data["stamps"]]
                    for a in world.actions if "stamps" in a.data},
         "clock": world.clock,
+        "seen": {"roads": sorted(world.seen_roads), "doors": sorted(world.seen_doors),
+                 "areas": sorted(world.seen_areas)},
     }
 
 
@@ -83,6 +85,10 @@ def restore(world: World, data: dict[str, Any]) -> None:
             st["gfx"] = gfx
     world.wanted, world.wanted_gift = 0, None
     world.clock = data["clock"]
+    seen = data.get("seen", {})
+    world.seen_roads = {tuple(p) for p in seen.get("roads", ())}
+    world.seen_doors = set(seen.get("doors", ()))
+    world.seen_areas = set(seen.get("areas", ()))
     world.invalidate_paths()
 
 

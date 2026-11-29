@@ -30,6 +30,7 @@ class Action(Enum):
     TOGGLE_FREEZE = auto()
     SAVE = auto()
     LOAD = auto()
+    MAP = auto()                # open or close the live map window
     QUIT = auto()
 
 
@@ -67,6 +68,7 @@ class KeyBindings:
         pygame.K_p: Action.TOGGLE_FREEZE,
         pygame.K_F5: Action.SAVE,
         pygame.K_F9: Action.LOAD,
+        pygame.K_m: Action.MAP,
         pygame.K_ESCAPE: Action.QUIT,
     })
 
@@ -77,7 +79,8 @@ class InputState:
 
     pressed: list[Action] = field(default_factory=list)   # fired this frame, in order
     held: set[Action] = field(default_factory=set)        # keys down right now
-    quit: bool = False                                    # the window was closed
+    quit: bool = False                                    # the game was closed
+    closed: list = field(default_factory=list)            # windows whose close box was clicked
 
     @property
     def walk_dir(self) -> int:
@@ -98,6 +101,8 @@ class InputMapper:
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:
                 state.quit = True
+            elif ev.type == pygame.WINDOWCLOSE and getattr(ev, "window", None) is not None:
+                state.closed.append(ev.window)
             elif ev.type == pygame.KEYDOWN and ev.key in self.bindings.pressed:
                 state.pressed.append(self.bindings.pressed[ev.key])
         keys = pygame.key.get_pressed()

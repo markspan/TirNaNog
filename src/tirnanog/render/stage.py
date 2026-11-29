@@ -20,9 +20,7 @@ from pathlib import Path
 
 import pygame
 
-from ..geometry import Vec2
-from ..world.model import DOOR_DEPTH, Scenery, SceneryDoor, World
-from ..world.paths import PathNetwork
+from ..world.model import Scenery, SceneryDoor, World
 from .backdrop import Backdrop
 from .bitmaps import Bitmaps, InkLayer, available, gfx_index
 from .palette import attr_colours
@@ -39,7 +37,6 @@ BAND_BEHIND, BAND_AHEAD = 2, 9          # scenery seen from 2 map units behind t
 MAX_DEPTH = 8                           # map units beyond its edge scenery is still drawn
 SIDE_DOOR_REACH = 4                     # map units: side-on doors only beside our road
 KEY_GLYPHS = (0x8C, 0x1F, 0x60)         # key bitmap 0x8C.. gets glyph 0x60.. (0x7A35)
-EPS = 1e-6
 
 
 class StageRenderer:
@@ -52,31 +49,6 @@ class StageRenderer:
         self.layer = InkLayer(self.bmp, (SCREEN_W, PLAY_H))
         self.backdrop = Backdrop()
         self.road = RoadPainter(self.layer)
-        self._roads: tuple[int, PathNetwork] | None = None
-
-    def _road_network(self, world: World) -> PathNetwork:
-        """The roads alone, without door stubs (the stage draws no stubs)."""
-        key = id(world.segments)
-        if self._roads is None or self._roads[0] != key:
-            self._roads = (key, PathNetwork(world.segments))
-        return self._roads[1]
-
-    @staticmethod
-    def _road_anchor(world: World, roads: PathNetwork) -> Vec2:
-        """Where to look up the road to draw. Walking to a door the hero
-        leaves the road's end (or side) for the door's stub; the original
-        keeps drawing the road he left, end outline and all, until he is
-        through, so on a stub this is its doorway."""
-        hero = world.hero.pos
-        if roads.contains(hero):
-            return hero
-        for door in world.doors.values():
-            rel = hero - door.pos
-            way = door.direction.vector
-            along = rel.dot(way)
-            if -EPS <= along <= DOOR_DEPTH + EPS and (rel - way * along).length() < EPS:
-                return door.pos
-        return hero
 
     # ------------------------------------------------------------ frame
     def draw(self, surface: pygame.Surface, world: World) -> None:
@@ -91,8 +63,7 @@ class StageRenderer:
                              world.clock)
         attrs = self.backdrop.draw(self.layer, style, view.camera, PLAY_H // 8 + 1)
         self._scenery(world, region.name if region else None, view)
-        roads = self._road_network(world)
-        self.road.draw(roads, self._road_anchor(world, roads), view)
+        self.road.draw(world.roads, world.road_anchor(), view)
         self._objects(world, view)
         self._actions(world, view)
         self._creatures(world, view)

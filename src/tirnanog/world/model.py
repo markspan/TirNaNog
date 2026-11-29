@@ -393,6 +393,31 @@ class World:
     # Letters the Altar and the tablet have taken, by bitmap: (letter, offset).
     stamps: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
     clock: float = 0.0                       # seconds played (the original's FRAMES / 50)
+    # What the hero has seen, for the map (systems.exploration): road
+    # points on the STEP grid as whole steps, doors by id, areas by name.
+    seen_roads: set[tuple[int, int]] = field(default_factory=set)
+    seen_doors: set[str] = field(default_factory=set)
+    seen_areas: set[str] = field(default_factory=set)
+
+    @cached_property
+    def roads(self) -> PathNetwork:
+        """The roads alone, without the door stubs."""
+        return PathNetwork(self.segments)
+
+    def road_anchor(self) -> Vec2:
+        """Where the hero's road is: his position, or, while he walks a
+        door's stub off the road's end or side, its doorway (the original
+        keeps drawing the road he left until he is through)."""
+        hero = self.hero.pos
+        if self.roads.contains(hero):
+            return hero
+        for door in self.doors.values():
+            rel = hero - door.pos
+            way = door.direction.vector
+            along = rel.dot(way)
+            if -1e-6 <= along <= DOOR_DEPTH + 1e-6 and (rel - way * along).length() < 1e-6:
+                return door.pos
+        return hero
 
     @cached_property
     def paths(self) -> PathNetwork:

@@ -38,6 +38,24 @@ class Display:
 
 
 @dataclass(frozen=True)
+class MapWindow:
+    """The live map window (key M, ``render.mapview``)."""
+
+    width: int = 720            # initial window size, pixels (it can be resized)
+    height: int = 720
+    title: str = "Tir Na Nog: map"
+    margin: int = 16            # pixels around the place shown
+    max_scale: float = 16.0     # pixels per world unit at most, so a small cave stays small
+    road_width: float = 0.25    # world units, at least one pixel
+    door_length: int = 6        # pixels, at least
+    hero_size: int = 9          # pixels from the hero's centre to his tip
+    label_scale: int = 2        # area names at this multiple of the game font
+    reveal_all: bool = False    # the whole map, not only what the hero has seen
+    show_items: bool = False    # objects lying about (gives puzzles away)
+    show_creatures: bool = False
+
+
+@dataclass(frozen=True)
 class Audio:
     """The beeper sounds (``audio.Beeper``)."""
 
@@ -148,6 +166,7 @@ class Settings:
 
     display: Display = field(default_factory=Display)
     audio: Audio = field(default_factory=Audio)
+    map_window: MapWindow = field(default_factory=MapWindow)
     perspective: Perspective = field(default_factory=Perspective)
     hero: HeroRules = field(default_factory=HeroRules)
     creatures: CreatureRules = field(default_factory=CreatureRules)

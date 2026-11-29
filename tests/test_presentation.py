@@ -50,15 +50,59 @@ def test_the_backdrop_animates_once_per_game_loop_however_often_it_is_drawn():
 
 
 def test_the_road_stays_on_screen_while_the_hero_walks_to_a_door():
-    from tirnanog.render.stage import StageRenderer
     from tirnanog.world.loader import world_from_dict
-    from tirnanog.world.paths import PathNetwork
     w = world_from_dict({"gateway": {"pos": [0, 0], "facing": "N"},
                          "paths": [[[-5, 0], [5, 0]], [[100, -5], [100, 5]]],
                          "doors": [{"id": "d", "pos": [5, 0], "direction": "E",
                                     "target": [100, 0]}]})
-    roads = PathNetwork(w.segments)
     w.hero.pos = Vec2(5.3, 0)                           # past the road's end, on the door's stub
-    assert StageRenderer._road_anchor(w, roads) == Vec2(5, 0)
+    assert w.road_anchor() == Vec2(5, 0)
     w.hero.pos = Vec2(2, 0)
-    assert StageRenderer._road_anchor(w, roads) == Vec2(2, 0)
+    assert w.road_anchor() == Vec2(2, 0)
+
+
+def test_the_map_shows_the_heros_place_and_follows_him():
+    import pygame
+    from tirnanog.render.fonts import BitmapFont
+    from tirnanog.render.mapview import HERO_COLOUR, MapView, places
+    from tirnanog.world.loader import world_from_dict
+    w = world_from_dict({"gateway": {"pos": [0, 0], "facing": "N"},
+                         "paths": [[[-5, 0], [5, 0]], [[0, 0], [0, 5]], [[100, -5], [100, 5]]],
+                         "regions": [{"name": "OUT", "rect": [-6, -1, 6, 6]},
+                                     {"name": "CAVE", "rect": [99, -6, 101, 6], "style": {"bg": 2}}],
+                         "doors": [{"id": "d", "pos": [5, 0], "direction": "E", "target": [100, 0]}]})
+    assert len(places(w.segments)) == 2                 # outside, and the cave behind the door
+    view = MapView(BitmapFont())
+    assert view.place_of(w).x1 == 5
+    surf = pygame.Surface((300, 300))
+    view.draw(surf, w)
+    yellow = sum(surf.get_at((x, y))[:3] == HERO_COLOUR for x in range(300) for y in range(300))
+    w.hero.pos = Vec2(100, 2)                           # through the door: the cave alone
+    assert view.place_of(w).x0 == 100
+    view.draw(surf, w)
+    assert yellow > 0
+
+
+def test_the_map_knows_only_what_has_been_on_screen():
+    from tirnanog.game import Simulation
+    from tirnanog.input import Action, InputState
+    from tirnanog.systems.exploration import grid
+    from tirnanog.world.loader import world_from_dict
+    w = world_from_dict({"gateway": {"pos": [0, 0], "facing": "N"},
+                         "paths": [[[-10, 0], [10, 0]], [[0, 0], [0, 5]], [[100, -5], [100, 5]]],
+                         "regions": [{"name": "OUT", "rect": [-11, -1, 11, 6]},
+                                     {"name": "CAVE", "rect": [99, -6, 101, 6]}],
+                         "doors": [{"id": "d", "pos": [10, 0], "direction": "E", "target": [100, 0]},
+                                   {"id": "h", "pos": [-10, 0], "direction": "W",
+                                    "target": [100, 0], "visible": False}]})
+    sim = Simulation(w, seed=0)
+    sim.step(0.02, InputState())
+    assert grid(Vec2(4, 0)) in w.seen_roads and grid(Vec2(-4, 0)) in w.seen_roads
+    assert grid(Vec2(5, 0)) not in w.seen_roads                   # off the screen
+    assert grid(Vec2(0, 0.5)) in w.seen_roads                     # the side road's wedge ...
+    assert grid(Vec2(0, 1)) not in w.seen_roads                   # ... and no further
+    assert w.seen_areas == {"OUT"} and not w.seen_doors
+    for _ in range(200):                                          # 6 units: the end shows
+        sim.step(0.02, InputState(held={Action.WALK_LEFT}))
+    assert w.hero.pos.x < -6 and grid(Vec2(-10, 0)) in w.seen_roads
+    assert not w.seen_doors                                       # the hidden door stays hidden

@@ -20,6 +20,7 @@ from .input import SELECT_ACTIONS, Action, InputMapper, InputState
 from .render import stage
 from .render.fonts import BitmapFont, CharsetFont, Font
 from .render.hud import Hud
+from .render.mapview import MapView
 from .render.palette import SPECTRUM
 from .render.perspective import PerspectiveRenderer
 from .render.sprites import SpriteBank
@@ -32,6 +33,7 @@ from .systems.rules import MAIN_QUEST, RuleSystem
 from .systems.sidhe import SidheSystem
 from .systems.traps import TrapSystem
 from .systems.actions import ActionSystem
+from .systems.exploration import ExplorationSystem
 from .world.loader import load_world
 from .world.model import World
 
@@ -65,6 +67,7 @@ class Simulation:
         self.rules = RuleSystem(world, self.bus, settings)
         self.traps = TrapSystem(world, self.bus, self.inventory, settings)
         self.actions = ActionSystem(world, self.bus, settings)
+        self.exploration = ExplorationSystem(world)
         self.bus.subscribe(QuestCompleted, self._on_quest)
 
     def place_hero(self, pos: Vec2, camera: Facing | None = None) -> None:
@@ -137,6 +140,7 @@ class Simulation:
         self.combat.update(dt)
         self.traps.update(dt)
         self.actions.update(dt)
+        self.exploration.update()
 
 
 def make_renderer(world: World, assets: Path, bank: SpriteBank):
@@ -178,6 +182,10 @@ class App:
         self.renderer = make_renderer(self.sim.world, assets, SpriteBank(assets))
         self.hud = Hud(self.sim.bus, make_font(assets), settings)
         self.beeper = Beeper(self.sim.bus, settings.audio)
+        self.main_window = pygame.Window.from_display_module()
+        self.map_settings = settings.map_window
+        self.map_view = MapView(self.hud.font, settings.map_window)
+        self.map_window: pygame.Window | None = None
         self.sim.bus.publish(Message("CUCHULAINN AWAKES AT THE GATEWAY"))
 
     def run(self) -> None:
@@ -185,8 +193,11 @@ class App:
         dt = 1.0 / self.display.fps
         while True:
             inp = self.input.poll()
-            if inp.quit or Action.QUIT in inp.pressed:
+            closed = {w.id for w in inp.closed}
+            if inp.quit or Action.QUIT in inp.pressed or self.main_window.id in closed:
                 break
+            if Action.MAP in inp.pressed or (self.map_window and self.map_window.id in closed):
+                self.toggle_map()
             self.sim.step(dt, inp)
             self.hud.update(dt)
             self.draw()
@@ -201,6 +212,19 @@ class App:
             self._banner("THE SEAL IS WHOLE. TIR NA NOG IS FREE" if self.sim.won else "FROZEN")
         pygame.transform.scale(self.canvas, self.window.get_size(), self.window)
         pygame.display.flip()
+        if self.map_window is not None:
+            self.map_view.draw(self.map_window.get_surface(), self.sim.world)
+            self.map_window.flip()
+
+    def toggle_map(self) -> None:
+        """Open the live map in a window of its own, or close it."""
+        if self.map_window is not None:
+            self.map_window.destroy()
+            self.map_window = None
+            return
+        s = self.map_settings
+        self.map_window = pygame.Window(s.title, (s.width, s.height), resizable=True)
+        self.main_window.focus()                # keep the keys on the game
 
     def _banner(self, text: str) -> None:
         """A message across the top of the play area."""
