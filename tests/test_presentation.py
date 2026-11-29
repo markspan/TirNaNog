@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
+
+import pytest
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 from tirnanog.audio import DROP, PICK_UP, WARNING, square_wave
+from tirnanog.config import DEFAULT
 from tirnanog.events import SidheWarning
 from tirnanog.geometry import Facing, Vec2
 from tirnanog.render.hud import compass_layout
@@ -153,3 +157,36 @@ def test_road_seen_while_walking_is_added_to_the_map_as_a_redraw_would_show_it()
     full = pygame.Surface(surf.get_size())
     MapView(BitmapFont()).draw(full, w)
     assert pygame.image.tobytes(surf, "RGB") == pygame.image.tobytes(full, "RGB")
+
+
+ASSETS = Path(".tnn_cache/assets")
+ORIGINAL = Path(".tnn_cache/original_world.json")
+
+
+@pytest.mark.skipif(not (ASSETS / "manifest.json").exists() or not ORIGINAL.exists(),
+                    reason="needs the art and map extracted from your TAP")
+def test_a_thrust_holds_the_selected_object_out_in_front():
+    import pygame
+    from tirnanog.game import Simulation
+    from tirnanog.input import Action, InputState
+    from tirnanog.render.sprites import SpriteBank
+    from tirnanog.render.stage import STAGE_Y, THRUST_RIGHT_X, THRUST_ROW, StageRenderer
+    from tirnanog.world.loader import load_world
+    w = load_world(ORIGINAL)
+    sim, stage = Simulation(w, seed=0), StageRenderer(SpriteBank(ASSETS), ASSETS)
+    sword = next(i for i in w.items.values() if i.name == "SWORD" and i.pos is not None)
+    w.hero.pos, w.hero.camera, w.hero.heading = sword.pos, Facing.NORTH, Facing.EAST
+    surf = pygame.Surface((256, 192))
+    box = pygame.Rect(THRUST_RIGHT_X, STAGE_Y + THRUST_ROW - 16, 24, 16)
+
+    def ink() -> bytes:
+        stage.draw(surf, w)
+        return pygame.image.tobytes(surf.subsurface(box), "RGB")
+
+    sim.handle(Action.PICK_UP)
+    still = ink()
+    sim.handle(Action.THRUST)
+    sim.step(0.02, InputState())
+    assert ink() != still                               # the sword is out
+    sim.step(DEFAULT.hero.thrust_time + 0.04, InputState())
+    assert ink() == still                               # and put away again

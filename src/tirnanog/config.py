@@ -88,7 +88,7 @@ class HeroRules:
     reach: float = 0.9          # radius for picking up and thrusting
     pockets: int = 4            # the original's carrying limit
     shade_regen: float = 0.02   # shade regained per second (full shade is 1.0)
-    thrust_time: float = 0.3    # length of the thrust animation
+    thrust_time: float = 5 * 4 / 50   # a thrust lasts 5 game loops (0x68DF)
     junction_snap: float = 0.4  # rotating snaps onto a node this close
 
 

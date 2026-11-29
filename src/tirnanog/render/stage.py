@@ -37,6 +37,10 @@ BAND_BEHIND, BAND_AHEAD = 2, 9          # scenery seen from 2 map units behind t
 MAX_DEPTH = 8                           # map units beyond its edge scenery is still drawn
 SIDE_DOOR_REACH = 4                     # map units: side-on doors only beside our road
 KEY_GLYPHS = (0x8C, 0x1F, 0x60)         # key bitmap 0x8C.. gets glyph 0x60.. (0x7A35)
+# The selected object held out in a thrust (0x6534): its bottom on this
+# stage row, its left edge at THRUST_RIGHT_X facing right, its right edge
+# at THRUST_LEFT_X (mirrored) facing left.
+THRUST_ROW, THRUST_RIGHT_X, THRUST_LEFT_X = 25, 152, 104
 
 
 class StageRenderer:
@@ -222,4 +226,17 @@ class StageRenderer:
             self.layer.cut_out(mask, HERO_X - mask.get_width() / 2, bottom - mask.get_height())
         if not world.hero_cloaked():            # the torc: only his outline (0x80A8)
             self.layer.blit(ink, HERO_X - ink.get_width() / 2, bottom - ink.get_height())
+        if hero.thrust_t > 0:
+            self._held_out(world, flip)
+
+    def _held_out(self, world: World, flip: bool) -> None:
+        """The selected object, held out in front while he thrusts
+        (0x6534, drawn for the 5 loops of the thrust frame 0x14)."""
+        item = world.selected_item()
+        gfx = gfx_index(item.sprite) if item else None
+        surf = self.bmp.get(gfx, flip) if gfx is not None else None
+        if surf is None:
+            return
+        x = THRUST_LEFT_X - surf.get_width() if flip else THRUST_RIGHT_X
+        self.layer.blit(surf, x, STAGE_Y + THRUST_ROW - surf.get_height())
 
