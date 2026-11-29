@@ -10,7 +10,7 @@ is up.
 
 Only what the hero has seen is drawn (``systems.exploration`` keeps
 track), so the map fills in as he explores. For testing, ``reveal_all``
-(Shift+M, or ``MapWindow.reveal_all``) shows everything: every road,
+(the comma key, or ``MapWindow.reveal_all``) shows everything: every road,
 area and door, hidden doors in their own colour, objects and creatures,
 each Sidhe as a red arrow the way it walks.
 Drawn, in order:

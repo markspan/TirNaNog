@@ -222,7 +222,7 @@ class App:
 
     def toggle_map(self, reveal_all: bool = False) -> None:
         """Open the live map in a window of its own, or close it. With
-        ``reveal_all`` (Shift+M, for testing) it shows everything; an open
+        ``reveal_all`` (the comma key, for testing) it shows everything; an open
         map showing only what was seen switches to everything instead."""
         if self.map_window is not None and reveal_all and not self.map_view.reveal_all:
             self.map_view.reveal_all = True
@@ -233,8 +233,21 @@ class App:
             return
         self.map_view.reveal_all = reveal_all or self.map_settings.reveal_all
         s = self.map_settings
-        self.map_window = pygame.Window(s.title, (s.width, s.height), resizable=True)
+        self.map_window = pygame.Window(s.title, (s.width, s.height), resizable=True,
+                                        position=self._beside_game(s.width))
         self.main_window.focus()                # keep the keys on the game
+
+    def _beside_game(self, width: int) -> tuple[int, int]:
+        """Where the map window goes: right of the game window, or left
+        of it if the screen has no room on the right, so the game (which
+        keeps the keys, and so stays in front) never hides it."""
+        x, y = self.main_window.position
+        w, _ = self.main_window.size
+        gap = self.map_settings.gap
+        screen_w = pygame.display.get_desktop_sizes()[0][0]
+        if x + w + gap + width > screen_w and x - gap - width >= 0:
+            return (x - gap - width, y)
+        return (x + w + gap, y)
 
     def _banner(self, text: str) -> None:
         """A message across the top of the play area."""

@@ -108,14 +108,14 @@ def test_the_map_knows_only_what_has_been_on_screen():
     assert not w.seen_doors                                       # the hidden door stays hidden
 
 
-def test_shift_m_asks_for_the_whole_map():
+def test_the_comma_key_asks_for_the_whole_map():
     import pygame
     from tirnanog.input import Action, InputMapper
     pygame.display.init()
     pygame.display.set_mode((8, 8))
     mapper = InputMapper()
     pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=0))
-    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_m, mod=pygame.KMOD_LSHIFT))
+    pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=pygame.K_COMMA, mod=0))
     assert mapper.poll().pressed == [Action.MAP, Action.MAP_ALL]
 
 

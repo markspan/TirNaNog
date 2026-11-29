@@ -44,8 +44,7 @@ class KeyBindings:
     """Rebindable mapping from pygame key codes to actions.
 
     ``held`` actions act for as long as the key is down (walking);
-    ``pressed`` actions fire once per key press, ``shifted`` ones once per
-    press with Shift held (taking precedence over ``pressed``). The defaults loosely
+    ``pressed`` actions fire once per key press. The defaults loosely
     follow the original: walking on the bottom row, turning on the second,
     take and drop on the third, pocket selection on the top.
     """
@@ -55,9 +54,6 @@ class KeyBindings:
         pygame.K_x: Action.WALK_RIGHT,
         pygame.K_LEFT: Action.WALK_LEFT,
         pygame.K_RIGHT: Action.WALK_RIGHT,
-    })
-    shifted: dict[int, Action] = field(default_factory=lambda: {
-        pygame.K_m: Action.MAP_ALL,
     })
     pressed: dict[int, Action] = field(default_factory=lambda: {
         pygame.K_a: Action.ROTATE_LEFT,
@@ -74,6 +70,7 @@ class KeyBindings:
         pygame.K_F5: Action.SAVE,
         pygame.K_F9: Action.LOAD,
         pygame.K_m: Action.MAP,
+        pygame.K_COMMA: Action.MAP_ALL,
         pygame.K_ESCAPE: Action.QUIT,
     })
 
@@ -108,12 +105,8 @@ class InputMapper:
                 state.quit = True
             elif ev.type == pygame.WINDOWCLOSE and getattr(ev, "window", None) is not None:
                 state.closed.append(ev.window)
-            elif ev.type == pygame.KEYDOWN:
-                shift = ev.mod & pygame.KMOD_SHIFT
-                if shift and ev.key in self.bindings.shifted:
-                    state.pressed.append(self.bindings.shifted[ev.key])
-                elif ev.key in self.bindings.pressed:
-                    state.pressed.append(self.bindings.pressed[ev.key])
+            elif ev.type == pygame.KEYDOWN and ev.key in self.bindings.pressed:
+                state.pressed.append(self.bindings.pressed[ev.key])
         keys = pygame.key.get_pressed()
         state.held = {a for k, a in self.bindings.held.items() if keys[k]}
         return state

@@ -44,6 +44,7 @@ class MapWindow:
     width: int = 720            # initial window size, pixels (it can be resized)
     height: int = 720
     title: str = "Tir Na Nog: map"
+    gap: int = 8                # pixels between the game window and the map beside it
     margin: int = 16            # pixels around the place shown
     max_scale: float = 16.0     # pixels per world unit at most, so a small cave stays small
     road_width: float = 0.25    # world units, at least one pixel
