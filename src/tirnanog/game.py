@@ -8,6 +8,7 @@ drawing.
 from __future__ import annotations
 
 import random
+import time
 from pathlib import Path
 
 import pygame
@@ -189,8 +190,14 @@ class App:
         self.sim.bus.publish(Message("CUCHULAINN AWAKES AT THE GATEWAY"))
 
     def run(self) -> None:
-        """Play until the window closes or the player quits."""
+        """Play until the window closes or the player quits.
+
+        The game advances in fixed steps of 1 / fps by the real time that
+        has passed, so a slow frame (a busy screen, the map redrawing)
+        never slows the game down; key presses act once, on the next
+        step."""
         dt = 1.0 / self.display.fps
+        behind, last, pending = 0.0, time.perf_counter(), []
         while True:
             inp = self.input.poll()
             closed = {w.id for w in inp.closed}
@@ -202,8 +209,14 @@ class App:
                 self.toggle_map()
             if Action.MAP_ALL in inp.pressed:
                 self.toggle_map(reveal_all=True)
-            self.sim.step(dt, inp)
-            self.hud.update(dt)
+            now = time.perf_counter()
+            behind = min(behind + now - last, self.display.max_catch_up)
+            last = now
+            pending += inp.pressed
+            while behind >= dt:
+                self.sim.step(dt, InputState(pressed=pending, held=inp.held))
+                self.hud.update(dt)
+                pending, behind = [], behind - dt
             self.draw()
             self.clock.tick(self.display.fps)
         pygame.quit()

@@ -27,8 +27,10 @@ Drawn, in order:
   way the view looks.
 
 The hero is drawn every frame, so the map is live; the rest is kept as a
-picture and redrawn only when something new has been seen, the place
-changes or the window is resized.
+picture. Road that comes into view is added to that picture piece by
+piece; it is redrawn whole only when the place, the window size, the
+doors or the areas seen change (a whole redraw of the overworld takes
+tens of milliseconds, too long to do while walking).
 """
 
 from __future__ import annotations
@@ -176,7 +178,7 @@ class MapView:
         self.settings = settings
         self.reveal_all = settings.reveal_all   # show everything, seen or not
         self._places: tuple[int, list[Place]] | None = None
-        self._cache: tuple[tuple, pygame.Surface, _Fit] | None = None
+        self._cache: tuple[tuple, pygame.Surface, _Fit, set] | None = None
 
     def place_of(self, world: World) -> Place | None:
         """The place whose area the hero is in, else the one whose roads
@@ -197,14 +199,16 @@ class MapView:
         if place is None:
             surface.fill(BACKGROUND)
             return
-        key = (id(place), surface.get_size(), self.reveal_all, len(world.seen_roads),
+        key = (id(place), surface.get_size(), self.reveal_all,
                len(world.seen_doors), len(world.seen_areas), world.hero_sees_hidden(),
                tuple(d.locked for d in world.doors.values()))
         if self._cache is None or self._cache[0] != key:
             picture = pygame.Surface(surface.get_size())
             view = self._draw_place(picture, world, place)
-            self._cache = (key, picture, view)
-        _, picture, view = self._cache
+            self._cache = (key, picture, view, set(world.seen_roads))
+        _, picture, view, drawn = self._cache
+        if not self.reveal_all and len(drawn) != len(world.seen_roads):
+            self._add_seen_roads(picture, view, world, drawn)
         surface.blit(picture, (0, 0))
         self._things(surface, view, world, place)
         self._hero(surface, view, world)
@@ -224,6 +228,22 @@ class MapView:
                 pygame.draw.line(surface, ROAD_COLOUR, view.px(a), view.px(b), width)
         self._doors(surface, view, world, place)
         return view
+
+    def _add_seen_roads(self, picture: pygame.Surface, view: _Fit, world: World,
+                        drawn: set[tuple[int, int]]) -> None:
+        """Draw the road points seen since the picture was made, joined to
+        the seen points next to them along a road."""
+        width = max(1, round(view.scale * self.settings.road_width))
+        new = world.seen_roads - drawn
+        drawn |= new
+        for i, j in new:
+            here = Vec2(i * STEP, j * STEP)
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                if (i + di, j + dj) not in drawn:
+                    continue
+                there = Vec2((i + di) * STEP, (j + dj) * STEP)
+                if world.roads.contains((here + there) * 0.5):
+                    pygame.draw.line(picture, ROAD_COLOUR, view.px(here), view.px(there), width)
 
     def _things(self, surface: pygame.Surface, view: _Fit, world: World, place: Place) -> None:
         """Objects lying about and creatures, if shown (they move, so

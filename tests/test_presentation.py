@@ -133,3 +133,23 @@ def test_areas_that_border_each_other_make_one_map():
                                      {"name": "E", "rect": [30, 0, 40, 10]}]})     # apart
     found = {tuple(sorted(r.name for r in p.regions)): len(p.segments) for p in places(w)}
     assert found == {("A", "B", "C"): 3, ("D",): 0, ("E",): 1}
+
+
+def test_road_seen_while_walking_is_added_to_the_map_as_a_redraw_would_show_it():
+    import pygame
+    from tirnanog.game import Simulation
+    from tirnanog.input import Action, InputState
+    from tirnanog.render.fonts import BitmapFont
+    from tirnanog.render.mapview import MapView
+    from tirnanog.world.loader import world_from_dict
+    w = world_from_dict({"gateway": {"pos": [0, 0], "facing": "N"},
+                         "paths": [[[-10, 0], [20, 0]], [[5, -5], [5, 5]], [[12, 0], [12, 6]]],
+                         "regions": [{"name": "OUT", "rect": [-11, -6, 21, 7]}]})
+    sim, live = Simulation(w, seed=0), MapView(BitmapFont())
+    surf = pygame.Surface((240, 160))
+    for _ in range(400):
+        sim.step(0.02, InputState(held={Action.WALK_RIGHT}))
+        live.draw(surf, w)
+    full = pygame.Surface(surf.get_size())
+    MapView(BitmapFont()).draw(full, w)
+    assert pygame.image.tobytes(surf, "RGB") == pygame.image.tobytes(full, "RGB")

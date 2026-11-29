@@ -32,7 +32,8 @@ class Display:
     width: int = 256            # logical canvas, the Spectrum's resolution
     height: int = 192
     scale: int = 4              # window size = canvas size * scale
-    fps: int = 50               # PAL frame rate, as on the original
+    fps: int = 50               # PAL frame rate, as on the original; one game step a frame
+    max_catch_up: float = 0.25  # seconds of game a slow frame may make up at most
     title: str = "Tir Na Nog (remake)"
     play_height: int = 136      # rows above the status panel
 
