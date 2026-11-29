@@ -18,7 +18,7 @@ directions as ``"N"``, ``"E"``, ``"S"``, ``"W"``; ``?`` marks optional keys)::
                      "invisible"?, "description"?}],
       "creatures": [{"id", "name", "pos", "heading"?, "hostile"?, "rating"?,
                      "sight"?, "speed"?, "wants"?, "gives"?, "says"?, "sprite"?,
-                     "tags"?, "guard"?, "hunts"?}],
+                     "tags"?, "guard"?, "hunts"?, "home"?, "leads"?}],
       "doors":     [{"id", "pos", "direction", "target", "target_facing"?,
                      "exit_heading"?, "key"?, "locked"?, "visible"?, "symbol"?}],
       "scenery":   [{"area", "pos", "half", "items", "doors"?}       # a row
@@ -183,8 +183,12 @@ def parse_anchor(d: Data) -> Anchor:
 
 
 # ------------------------------------------------------------ the world
-def world_from_dict(data: Data) -> World:
-    """Build and validate a world from a parsed map (see the module doc)."""
+def build_world(data: Data) -> World:
+    """Build a world from a parsed map (see the module doc), unchecked.
+
+    The level editor uses this to show :func:`~.validate.problems` live
+    instead of refusing a half-made map.
+    """
     segments = [seg for line in data["paths"] for seg in _polyline(line)]
     props = [Prop(p["kind"], Vec2.from_seq(p["pos"]), p.get("scale", 1.0))
              for p in data.get("props", [])]
@@ -213,9 +217,16 @@ def world_from_dict(data: Data) -> World:
         combine=(data["combine"]["gfx"], data["combine"]["into"]) if "combine" in data else None,
         oracle_area=data.get("oracle_area", ""),
     )
-    for c in world.creatures.values():
-        if c.hunts:
-            c.home = world.region_name(c.pos)       # a Sidhe never leaves its area
+    for d in data.get("creatures", []):
+        c = world.creatures[d["id"]]
+        if c.hunts:                                 # a Sidhe never leaves its area
+            c.home = d.get("home") or world.region_name(c.pos)
+    return world
+
+
+def world_from_dict(data: Data) -> World:
+    """Build and validate a world from a parsed map (see the module doc)."""
+    world = build_world(data)
     validate(world)
     return world
 

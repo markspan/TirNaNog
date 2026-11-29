@@ -15,6 +15,7 @@ dev = ["pytest>=8"]
 
 [project.scripts]
 tirnanog = "tirnanog.__main__:main"
+tirnanog-editor = "level_editor.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

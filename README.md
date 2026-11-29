@@ -74,6 +74,13 @@ src/tirnanog/
     catalogue.py     raw dump of locations and object lists
     preview.py       picture of a decoded map (opencv)
   data/world.json    demo map
+src/level_editor/    the level editor (python -m level_editor), beside the game:
+  document.py        the map being edited (its world JSON), undo and redo
+  ops.py             every edit: roads, regions, doors, portals, caves, things
+  schema.py          fields of each kind for the property panel
+  checks.py          live validation with the game's own loader and validator
+  play.py            play from here (the game in its own process)
+  view.py, draw.py, panel.py, app.py   the window
 tools/               command line front ends (extract_world, extract_gfx,
                      extract_tnn), the printed-map pipeline and the emulator
                      harness (re/)
@@ -174,6 +181,53 @@ SkoolKit (`tools/re/specharness.py`), including the backdrop animation
 how doors keep you walking the same way on screen. Other maps keep the perspective
 renderer. The status panel uses the game's own font (`charset.png`)
 whenever it has been extracted.
+
+## Level editor
+
+```bash
+python -m level_editor my_map.json          # opens it, or starts a new map saved there
+python -m level_editor .tnn_cache/original_world.json --assets .tnn_cache/assets
+python -m tirnanog --map my_map.json           # play it
+```
+
+A top-down view of the map (north up) between a tool palette and a property
+panel. It edits the world JSON the game loads, so a map opened and saved
+again comes out byte for byte the same, keys the editor does not know
+included.
+
+| Tool | Key | What a click does |
+|---|---|---|
+| Select / move | V | select; drag to move (Shift drags a whole road); drag a selected region's corner to resize; Shift-click a door to pair it with the selected one |
+| Road | R | add corners, each lined up with the one before (roads are axis-aligned); a corner on another road joins it; Enter, right-click or a second click ends |
+| Region | A | drag out an area; the panel sets its name and `style` (`bg` 0 land, 1 interior, 2 cave) |
+| Gateway | T | the start (and where a dead hero reforms) |
+| Door | D | a door on the nearest road; drag to point it; set `target`, `key`, `locked`, `visible` in the panel |
+| Portal | P | two road points: a door at each, leading to the other |
+| Cave | C | a door here and a one-room cave behind it, laid out in a row of rooms below the map as the extracted original does |
+| Interior | N | an empty area in that row, for roads of its own and a portal to it |
+| Sidhe / Creature | H / K | a creature on the road; a Sidhe hunts in the region it stands in (`home`) |
+| Item / Prop / Scenery | O / L / Y | an object on the road, a perspective prop, an original-style bitmap |
+| Action / Rule / Anchor / Altar | Q / U / M | an action zone (kind chosen in the panel), a drop rule, a place name, the altar |
+| Play here | F5 | the game from the road point nearest the cursor (F6: from the gateway) |
+
+Other keys: Del deletes, X splits a road at the cursor, `,` and `.` turn a
+door, creature or the gateway, J jumps to where a door leads, Tab to the next
+region, G cycles the snapping grid (1, 1/2, 1/8), F shows the whole map,
+Ctrl+Z / Ctrl+Y undo and redo, Ctrl+N / O / S new, open, save (Shift: save as).
+The wheel zooms and a right or middle drag pans.
+
+Doors work as in the game: the hero arrives at `target` and walks on the same
+way on screen. Pairs made by the editor point at each other's doorway, with
+`target_facing` or `exit_heading` set so he walks away from the door he came
+out of; moving or turning one door keeps its pair working.
+
+Problems show live under the properties, with the game's own validator (a
+door off a road, a missing key, an item nobody can reveal) plus hints of the
+editor's (a Sidhe outside every region, an arrival that walks the hero
+straight on through another door, an action missing data). Click one to go
+to it. Play from here runs `python -m tirnanog --map ... --start X,Y` in a
+window of its own, so the editor stays open; the game refuses a map with
+errors, and so does the button.
 
 ## Combat models
 

@@ -117,6 +117,32 @@ class EloRules:
 
 
 @dataclass(frozen=True)
+class EditorSettings:
+    """The level editor (``level_editor``): its window, the map view and
+    the sizes of what it lays out for you."""
+
+    width: int = 1440           # window, pixels
+    height: int = 880
+    fps: int = 60
+    palette_width: int = 128    # tool buttons on the left
+    panel_width: int = 360      # properties and problems on the right
+    font_size: int = 16
+    zoom: float = 24.0          # pixels per world unit when a map opens
+    min_zoom: float = 0.25
+    max_zoom: float = 200.0
+    zoom_step: float = 1.2      # per mouse-wheel notch
+    grid_steps: tuple[float, ...] = (1.0, 0.5, 0.125)   # snap choices (G cycles)
+    pick_radius: int = 9        # pixels: how close a click must be to pick a thing
+    road_snap: float = 1.0      # things placed this near a road go onto it
+    cave_length: float = 13.0   # the road of a new one-room cave
+    interior_size: tuple[float, float] = (32.0, 24.0)   # a new interior area
+    room_margin: float = 1.0    # region border around a room's road
+    room_gap: float = 8.0       # between rooms in the strip of subspaces
+    strip_gap: float = 40.0     # from the bottom of the map to that strip
+    undo_depth: int = 200
+
+
+@dataclass(frozen=True)
 class Settings:
     """Everything tunable, one section per concern."""
 
@@ -127,6 +153,7 @@ class Settings:
     creatures: CreatureRules = field(default_factory=CreatureRules)
     sidhe: SidheRules = field(default_factory=SidheRules)
     elo: EloRules = field(default_factory=EloRules)
+    editor: EditorSettings = field(default_factory=EditorSettings)
     message_time: float = 4.0   # how long a status-panel message stays
     loop_time: float = 4 / 50   # the original's game loop: every 4 TV frames
     respawn_time: float = 4.8   # a dead hero lies 60 loops before he reforms (0x6913)

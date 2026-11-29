@@ -225,6 +225,18 @@ class PathNetwork:
         """All directions in which one can leave ``p``."""
         return [f for f in Facing if self.travel_limit(p, f) > EPS]
 
+    def nearest_point(self, p: Vec2) -> Vec2 | None:
+        """The point on the roads closest to ``p`` (None without roads)."""
+        best, best_d = None, float("inf")
+        for s in self._segments:
+            lo_x, hi_x = sorted((s.a.x, s.b.x))
+            lo_y, hi_y = sorted((s.a.y, s.b.y))
+            q = Vec2(min(max(p.x, lo_x), hi_x), min(max(p.y, lo_y), hi_y))
+            d = q.distance(p)
+            if d < best_d:
+                best, best_d = q, d
+        return best
+
     def contains(self, p: Vec2) -> bool:
         """True if ``p`` lies on a road."""
         return (self.interval_at(p, True) is not None

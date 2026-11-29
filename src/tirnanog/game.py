@@ -15,6 +15,7 @@ import pygame
 from .audio import Beeper
 from .config import DEFAULT, Settings
 from .events import EventBus, Message, QuestCompleted
+from .geometry import Facing, Vec2
 from .input import SELECT_ACTIONS, Action, InputMapper, InputState
 from .render import stage
 from .render.fonts import BitmapFont, CharsetFont, Font
@@ -65,6 +66,17 @@ class Simulation:
         self.traps = TrapSystem(world, self.bus, self.inventory, settings)
         self.actions = ActionSystem(world, self.bus, settings)
         self.bus.subscribe(QuestCompleted, self._on_quest)
+
+    def place_hero(self, pos: Vec2, camera: Facing | None = None) -> None:
+        """Start the hero at the road point nearest ``pos`` (the level
+        editor's "play from here"). ``camera`` defaults to one that lets
+        him walk along the road there."""
+        hero = self.world.hero
+        hero.pos = (self.world.paths.nearest_point(pos) or pos).snapped()
+        if camera is None:
+            along_x = self.world.paths.travel_limit(hero.pos, Facing.EAST) > 0 or                 self.world.paths.travel_limit(hero.pos, Facing.WEST) > 0
+            camera = Facing.NORTH if along_x else Facing.EAST
+        hero.camera, hero.heading = camera, camera.right
 
     def _on_quest(self, ev: QuestCompleted) -> None:
         """Winning the main quest ends the game."""
@@ -146,8 +158,10 @@ class App:
 
     def __init__(self, map_path: Path | None = None, asset_dir: Path | None = None,
                  seed: int | None = None, combat: str = "rpg",
-                 settings: Settings = DEFAULT) -> None:
-        """Open the window and load the map, art and font."""
+                 settings: Settings = DEFAULT, start: Vec2 | None = None,
+                 camera: Facing | None = None) -> None:
+        """Open the window and load the map, art and font. ``start`` puts
+        the hero on the road nearest that point instead of the gateway."""
         display = settings.display
         self.display = display
         pygame.init()
@@ -157,6 +171,8 @@ class App:
         self.canvas = pygame.Surface((display.width, display.height))
         self.clock = pygame.time.Clock()
         self.sim = Simulation(load_world(map_path), seed, combat=combat, settings=settings)
+        if start is not None:
+            self.sim.place_hero(start, camera)
         self.input = InputMapper()
         assets = asset_dir or Path("assets")
         self.renderer = make_renderer(self.sim.world, assets, SpriteBank(assets))

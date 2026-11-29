@@ -7,11 +7,13 @@ reported all at once when the map loads, rather than surfacing mid-game.
 from __future__ import annotations
 
 from .model import World
+from .paths import PathNetwork
 
 
 def problems(world: World) -> list[str]:
     """Every inconsistency found in ``world``, as readable sentences."""
     net = world.paths
+    roads = PathNetwork(world.segments)     # without door stubs: a door is on one of its own
     found: list[str] = []
     if not net.contains(world.gateway):
         found.append("gateway is not on a path")
@@ -22,7 +24,7 @@ def problems(world: World) -> list[str]:
             if ref and ref not in world.items:
                 found.append(f"creature {c.id} references unknown item {ref!r}")
     for d in world.doors.values():
-        if not net.contains(d.pos):
+        if not roads.contains(d.pos):
             found.append(f"door {d.id} is not on a path")
         if not net.contains(d.target):
             found.append(f"door {d.id} target is not on a path")
