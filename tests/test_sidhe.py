@@ -49,6 +49,7 @@ def test_sidhe_walks_the_roads_to_the_hero_and_kills_him():
     run(sim, 40, until=died, said=said)
     assert said == ["SIDHE!", died]             # warned once on the way in
     assert sidhe.pos.distance(Vec2(5, 8)) < DEFAULT.sidhe.touch_distance
+    sim.step(DEFAULT.respawn_time, InputState())
     assert sim.world.hero.pos == sim.world.gateway
 
 
@@ -100,5 +101,45 @@ def test_thrust_with_power_one_does_nothing_and_the_touch_kills():
     assert sidhe.present
     for _ in range(100):
         sim.step(0.02, InputState())
+    sim.step(DEFAULT.respawn_time, InputState())
     assert hero.pos == sim.world.gateway and not hero.pockets
     assert sim.world.items["w0"].pos == Vec2(0, 0)          # dropped where he died
+
+
+def test_sidhe_keeps_walking_when_no_road_leads_to_the_hero():
+    # A road piece of its own in the PLAIN, joined to nothing: the router
+    # finds no route, so the original's rule (towards his side) takes over.
+    data = {**WORLD, "paths": WORLD["paths"] + [[[-8, 5], [-8, 7]], [[-8, 7], [-6, 7]]],
+            "creatures": [{"id": "s", "name": "SIDHE", "pos": [-8, 5], "heading": "S",
+                           "hunts": True}]}
+    sim = Simulation(world_from_dict(data), seed=0)
+    sim.world.hero.pos = Vec2(5, 0)
+    sidhe = sim.world.creatures["s"]
+    for _ in range(5):                          # it never stands still for a second
+        before = sidhe.pos
+        run(sim, 1.0)
+        assert sidhe.pos != before
+
+
+def test_the_forest_sidhe_leads_a_hero_with_the_harp_instead_of_killing_him():
+    data = {**WORLD, "items": [{"id": "harp", "name": "HARP", "pos": [5, 8], "tags": ["charm"]}],
+            "creatures": [{"id": "s", "name": "SIDHE", "pos": [-5, 8], "heading": "S",
+                           "hunts": True, "leads": {"charm": "charm", "to": [-5, 4],
+                                                    "restart": [-5, 8]}}]}
+    sim = Simulation(world_from_dict(data), seed=0)
+    said: list[str] = []
+    sim.bus.subscribe(Message, lambda m: said.append(m.text))
+    sim.world.hero.pos = Vec2(5, 8)
+    sim.handle(Action.PICK_UP)
+    sidhe = sim.world.creatures["s"]
+    for _ in range(int(90 / 0.02)):
+        sim.step(0.02, InputState())
+        if sidhe.leading:
+            break
+    assert sidhe.leading and not sim.world.hero.busy        # touched him, no harm
+    for _ in range(int(90 / 0.02)):
+        sim.step(0.02, InputState())
+        if not sidhe.leading:
+            break
+    assert not sidhe.leading and sidhe.pos == Vec2(-5, 8)  # led to its spot, starts again
+    assert "YOUR SHADE FADES... AND REFORMS AT THE GATEWAY" not in said

@@ -133,11 +133,19 @@ along the road is 4 pixels; there is no perspective.
   x=64, y=16; south draws AD at x=128 and D4 at y=32), clouds CF at y=8
   when facing east or west. Interiors fill rows with the area's +14
   (sky) and +15 (ground) attributes and put D1 at y=40 (+13 = 1) or 56.
-* Road (0x7107): far edge CD at stage rows 40-47, near edge CE at 56-63,
-  16 px tiles phase-locked to the map; the far edge stops 2 units short of
-  the ends. Side roads crossing ours (tolerance 4 units, so the 4-unit
-  overshoot at every corner is not a road) get wedge CA on the far edge
-  (bottom at row 48) or CC on the near edge (bottom at 64). Ends: CB.
+* Road (0x7001..0x7227, per 8 px column): far edge CD at stage rows
+  40-47, near edge CE at 56-63, 16 px tiles; the far edge stops 2 units
+  short of the ends. The tile half comes from the area-local map
+  coordinate (0x715D); in engine coordinates a tile starts every half
+  unit when screen-right points east or north, a quarter unit later when
+  it points west or south. A side road that runs past the line 4 units
+  beyond our road gets wedge CA in the far edge (bottom at row 48), one
+  that runs past the line 4 units in front of it CC in the near edge
+  (bottom at 64); that column's edge is left out. Within 4 units of each
+  end of our road the outline CB (`/    \`, bottom at row 56) is drawn
+  4 units in from the end, clipped to those columns, so one slanted side
+  closes the road. Beyond our road a side road gets CB within its wedge's
+  columns (0x71C5). Checked pixel for pixel at 200 Central Plain spots.
 * Scenery strings and single scenery items (area +0, `[v][u][bitmap]
   [flags]`, flags 0x1F area, 0x20 mirrored, 0x40 action) are visible from
   2 units behind to 9 ahead of the hero's road. With d = distance beyond
@@ -150,6 +158,14 @@ along the road is 4 pixels; there is no perspective.
   The first/last slot shows the side-on door (bitmap + 1) when the camera
   looks along the block and the door is within 4 units of the road.
 * Objects on the road are drawn within 4 units; the hero is masked.
+* Speed (measured): the game loop runs every 4 TV frames (12.5 a second).
+  The hero walks one map unit a loop with one animation frame a step
+  (frames 1-14); the Sidhe one unit every other loop with frames B4-BA.
+* Panel compass: a fixed rose with an arrow pointing up; the letters turn
+  so the camera's direction is at the top.
+* Sound: every beep is the ROM BEEPER (0x03B5, HL pitch, DE cycles).
+  DisplayWarning (0x89AF, e.g. "sidhe!") beeps HL 0x2BC, DE 5 (about
+  600 Hz, 8 ms); pick-up HL 0x320, drop HL 0x190, both DE 5.
 * Animation (0x7BDF, every frame, open land only): facing east/west the
   cloud strip at y=8 rotates 1 px per frame (left facing east); facing
   north the birds alternate DE/DF at (96, 16) every other frame; facing
@@ -158,17 +174,85 @@ along the road is 4 pixels; there is no perspective.
   (parallax), indoors the ragged edge by 4 px. A full redraw (turning,
   new area) resets every layer.
 
-## Action scenery
+## Actions (read from the code, checked in the emulator)
 
-Scenery items with flag 0x40 are not drawn as pictures; they register an
-action from the table at 0x7663 (Oracle's rock C5, Olc weed 5F, Nathair 19,
-tablet 57, waterfall 54-56, Altar C4, faces B2, and 6F/7F/92/7E which hand
-over an object through the "treasure" routine 0xDF88 -> 0xF395). The four
-objects sit at 0xF34B, each a bitmap byte followed by an object record:
-half torc (attr 0), Calum's Hammer (attr 2), Stone of Fal (attr 2), oak
-leaf (attr 0). The Stone of Fal (gfx 0x92) opens the Glasmarsh/An Lin
-doors. Until 0xF395 is decoded the extractor places those four as
-ordinary objects tagged `from_action`.
+Scenery items with flag 0x40 are not drawn as pictures. When the column
+holding one is drawn, 0x768A puts an *action* on the action list ($DFC1)
+with the handler from the table at 0x7663; every game loop 0x69F1 calls
+each handler, and drops an action whose bitmap byte (+0B) it set to 0.
+Changing area clears the list (0xDF8B), so an action starts afresh when it
+comes back into view. Handlers measure distance along one local axis only
+and most check the local camera. Unless said otherwise, an action works
+within 0x22 map units and is removed beyond that.
+
+* Oracle C5 (0x8D50): eyes C6, closing to C7 for 2 loops every 48; drawn
+  at stage row 0x23 looking N/S; kept 5 units beyond range.
+* Olc weed 5F (0x7A64), looking N/S: frames 5F (shut) to 64 (open), one
+  step a loop towards open while (FRAMES & 0x3FFF) < 0x2004, else shut;
+  shut and within 8 it stays shut. Open, it catches a hero at distance 5
+  ($E003 = 0x14). Rows 0x10/0x18/0x20 by frame.
+* Faces B2 in Tir Clachan (0x88C7), looking N/S: shown (row 0) only while
+  FRAMES bit 8 is clear and FRAMES & 0xFF < 0x33 (about a second in ten);
+  shown and within 5 it catches a hero who carries nothing with attribute
+  bit 2 (the Book).
+* Waterfall 54-56 (0x6C83), looking E/W: bitmap 54 at row 8, mirrored
+  every other loop.
+* Treasure 6F/7F/7E/92 (0xDF88 -> 0xF395), looking E/W, nothing drawn:
+  within 5, if the object picked up last has attribute bit 4 (a tool) its
+  bitmap becomes the wanted drop ($E007) and the treasure record from
+  0xF34B the gift ($E009). Dropping the tool there drops the treasure
+  instead (the tool is used up) and prints a message (0xF40E); the entry is
+  zeroed, so each treasure is dug once. The four: half torc, Calum's
+  Hammer, Stone of Fal, oak leaf.
+* Altar C4 (0x8DB6), looking N; tablet 57 (0x8DFC), looking W. Within 7
+  any drop is noted ($E007 = 1, $E008 bit 7). A dropped object on the
+  list (Altar 0x8DA7: 68 'o', 67 'g', 92 'a', 65 'm', 7F; tablet 0x8DED:
+  80 'n', 6A 'e', 71 'n', 76 'e') is marked off and its letter written
+  into the bitmap itself (0x7A35: 8 x 8, half a character right of the
+  given byte), so every picture using that bitmap shows it. The Altar
+  with its list complete runs ActionWin (0x6CCC): the stage flashes and
+  the closing words (0x6CEB) are printed: the game is won. The objects
+  stay where dropped.
+* Nathair 19 (0x7834), no camera test: within 0x21, unless the selected
+  object is the torc (6E) and nothing carried has attribute bit 3 (the
+  Cauldron, the Crystal), it prints a warning and adds a head (frames
+  1C 1B 1A ...) and two coils 3 units either side (BF..C3). Within 3 of a
+  coil the hero dies ($E003 = 1). Beyond 0x27 it all goes. The body is
+  drawn looking S at row 8.
+
+Caves can carry an action too: exit byte 10 (0x8B24) picks a handler
+from 0x8A8D, placed at (0x64, 0xA7) of the cave room:
+
+* 1, the cave wight (0x87BF): not drawn while asleep; when the hero
+  stands at E/W 0xB7 (16 units past the ashes, where the BONES lie) it
+  rises (BF..C3, rows 0x20..0x10), then watches (BC, blinking BD for a
+  loop every 18). Looking N/S, a hero at 0xB6 is caught ($E003 = 0x14),
+  or only held ($E003 = 0x0A) if he carries the cave's ward, the object
+  with bitmap 0x28 + paper colour of the cave's ground (sapphire 29, ruby
+  2A, amethyst 2B, emerald 2C, diamond 2F). Held or dead, it sinks back
+  and is gone. A spark (bitmap 30) flies from 0xA9 to 0xB3 (0x8D11).
+* 2 and 3, Cernos and Dhomnuil (0x6A61, 0x6A67): its name as a warning
+  on entering; at E/W 0x84 a beep, and the face fills the sky (E0 at
+  x 0x68, eyes E4/E1 at y 0x10, mouth frames E2..E6 at (0x70, 0x28) while
+  it talks). It asks for an object (Cernos wants 79, the antlers, and
+  gives the harp, record 0x6A42; Dhomnuil wants 7E, the oak leaf, and
+  gives Nuada's sword, 0x6A4E), answers a wrong drop and the right one
+  with a line each, and once the gift is given only greets. The lines
+  are at 0x6B65..0x6C2D, each after a call to 0x6C2F.
+
+The hero's state $E003 (0x690A): 1 dies (drop everything, beep, lie 60
+loops, then HeroInit at the Altar); 0x0A..0x11 held (no turning, 8
+loops); 0x14.. caught: 3 loops he may only walk on, at 0x18 he drops the
+selected object, or dies if he carries nothing, then he is pushed back
+a step a loop until at least 0x1D and his stride is at frame 6 or 13.
+The Sidhe neither warns nor kills while $E003 is set.
+
+Objects (0x7DC5, 0x7E90): picking up the second half torc makes the torc
+(record 0x7DBA, bitmap 6E, power 2); an object's message (after '+') is
+shown when carried, except an oracle object's (attribute bit 6), which
+speaks when dropped in Cnoc Suil (area 13) and is gone. Attribute bit 7
+(the Crystal) shows invisible doors; bit 5 (the Harp) charms the Forest
+of Cern's Sidhe.
 
 ## Sidhe (read from the code, 0x82F6..0x85E0)
 
@@ -186,19 +270,24 @@ Tir Falamh, Ruad's Retreat, the Library, Badrig's Shrine.
   frame (0xB4..0xBA, one per step), +0D "sidhe!" shown, +0E carry mode,
   +0F count-down (it does nothing and is not drawn until zero),
   +12 the road it is on.
-* Moves one unit every other frame (the hero one a frame). With no steps
+* Moves one unit every other game loop (the hero one a loop; measured:
+  a Sidhe step every 8 TV frames, a hero step every 4). With no steps
   left it picks a road (0x8456): if it is on the hero's road it walks
   straight at him; otherwise it walks to the nearest crossing road
   (at least 5 units away) on the side of the hero, else on the other
   side, and goes on from there. The remake turns onto the shortest road
-  route instead, which gets there the same way without dead ends.
+  route instead, which gets there the same way without dead ends. Where
+  no road leads to the hero (the cut-off road pieces of some areas, or
+  the hero on an area border) it falls back to the original's choice, so
+  it never stands still.
 * Within 20 units on both axes it prints "sidhe!" once per approach
   (0x8399). Within 6 units on both axes the hero dies (0x8400: death
   mode $E003 = 1, drop everything, back to the Altar), unless he is
   walking through a door. In the Forest of Cern carrying an object with
-  attribute bit 5 the Sidhe instead walks off to (0xB4, 0x180) and
-  restarts at (0xB6, 0xB8) (+0E). No object record has bit 5 set, so
-  this seems never to happen; the remake leaves it out.
+  attribute bit 5 the Sidhe instead beeps and walks off to (0xB4, 0x180)
+  and restarts at (0xB6, 0xB8) (+0E, 0x8414). That object is the Harp,
+  Cernos's gift (record 0x6A42, attribute 0x20); following the Sidhe
+  shows the way to the hidden door. The remake does the same.
 * The Sidhe code checks no other carried powers: invisibility and the
   like do not stop it.
 * A thrust (hero frame 0x14) with carried weapon power ($DFCF, the sum of

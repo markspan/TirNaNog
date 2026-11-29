@@ -30,9 +30,10 @@ pytest                             # headless; includes a scripted full playthro
 ```
 src/tirnanog/
   game.py            Simulation (headless rules) + App (window and loop): start here
-  config.py          every tunable number, grouped: Display, HeroRules, SidheRules, ...
+  config.py          every tunable number, grouped: Display, Audio, HeroRules, SidheRules, ...
   geometry.py        Vec2, Facing (compass + rotation). Pure, no pygame.
   events.py          EventBus + event dataclasses (systems never call each other)
+  audio.py           the original's beeper sounds, played on events
   input.py           Actions, key bindings, pygame events -> InputState
   save.py            JSON snapshot of mutable state (numbered versions)
   world/
@@ -48,21 +49,24 @@ src/tirnanog/
     ai.py            ordinary creatures: wander, chase on sight, flee when daunted
     sidhe.py         the original's Sidhe, rule for rule
     combat.py        fights with ordinary creatures (Elo / classic), banishing, death
+    actions.py       the original's actions: weed, faces, wights, Nathair, Altar, ...
+    traps.py         a caught hero: pushed back, drops what he holds
   render/
     stage.py         the original's screen, built from:
       bitmaps.py       the extracted bitmaps and a one-bit ink layer
       backdrop.py      sky, horizon and their animation
       stageview.py     where a world point lands on the stage
-      road.py          the road's edges, wedges and ends
+      road.py          the road's edges, side-road wedges and outline
     perspective.py   perspective view for hand-made maps (with projection.py)
     palette.py       Spectrum colours by name and by attribute byte
     sprites.py       SpriteBank: manifest-driven art (placeholders.py as fallback)
     fonts.py         the original charset or a built-in 5x7 font
-    hud.py           status panel: pockets, location, compass, messages, shade
+    hud.py           status panel: pockets, location, turning compass, messages, shade
   original/          decoding the player's own TAP (nothing is committed):
     memory.py        TAP -> 64 KiB memory image
     addresses.py     the game's memory map
     records.py       typed readers: areas, roads, objects, exits, scenery, Sidhe
+    actions.py       what the action code needs: kinds, Altar/tablet lists, gifts, texts
     frames.py        each area's local coordinates on one map
     builder.py       records -> world JSON, step by step
     checks.py        self-checks of the decoded map
@@ -89,7 +93,7 @@ The design rules:
   simulation, so runs are reproducible.
 * **Numbers are parameters.** Every tunable value lives in `config.py`, in a
   frozen dataclass per concern, and is passed to the systems:
-  `Simulation(world, settings=replace(DEFAULT, hero=replace(DEFAULT.hero, speed=1.6)))`.
+  `Simulation(world, settings=replace(DEFAULT, hero=replace(DEFAULT.hero, speed=2.0)))`.
   Facts about the original (addresses, its screen layout) are named
   constants next to the code that uses them.
 
@@ -126,12 +130,23 @@ border must meet a road on the other side (24 of 24 do). See
 
 Each area's Sidhe comes from the TAP too and behaves as in the original:
 it hunts you along the roads while you are in its area and calls "sidhe!"
-when close. Its touch kills you. Thrusting at it while carrying weapon power
+with the original's beep when close (`audio.py` plays the ROM beeper's
+tones for warnings, picking up and dropping). Its touch kills you. Thrusting at it while carrying weapon power
 2 or more (two weapons, or Lugh's Spear and the like) makes it vanish for a
 few seconds.
 
-Not yet decoded: the action/puzzle table and Tir Falamh's "return to where
-you came from" exit.
+The original's *actions* come from the TAP as well and work as they do
+there (`systems/actions.py`, `systems/traps.py`): the Olc weed and the
+faces of Tir Clachan catch you (you are pushed back and lose what you
+hold, or die with empty hands); cave wights rise from the ashes by the
+bones once you pass, and bar the way back unless you carry the cave's gem;
+the Nathair kills unless the torc (two half torcs) is selected; a tool
+dropped on the right spot digs up a treasure; Cernos and Dhomnuil trade
+gifts; the oracle speaks the messages of the stones dropped in Cnoc Suil;
+the Crystal shows invisible doors; the Harp makes the Forest Sidhe lead
+you; and the Altar takes its five objects, a letter each, to win.
+
+Not yet decoded: Tir Falamh's "return to where you came from" exit.
 
 The older `tools/extract_roads.py` + `tools/map_to_world.py` (road network
 traced from a scan of the printed map) are kept for cross-checking.

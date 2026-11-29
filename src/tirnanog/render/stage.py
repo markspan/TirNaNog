@@ -9,8 +9,9 @@ it (see docs/reverse-engineering.md, "The screen"):
 * rows 0-63, the backdrop (:mod:`~tirnanog.render.backdrop`);
 * rows 64-127, the stage, without perspective
   (:mod:`~tirnanog.render.stageview`): scenery beside the road, the road
-  itself (:mod:`~tirnanog.render.road`), objects, Sidhe and the hero. The
-  hero is masked (solid against the scenery); everything else is ink.
+  itself (:mod:`~tirnanog.render.road`), objects, what the actions draw
+  (:mod:`tirnanog.systems.actions`), Sidhe and the hero. The hero is
+  masked (solid against the scenery); everything else is ink.
 """
 
 from __future__ import annotations
@@ -66,13 +67,16 @@ class StageRenderer:
         style = region.style if region and region.style else {"bg": 0}
         view = StageView.of(world)
         self.layer.clear()
+        self.bmp.set_stamps(world.stamps)
         self.backdrop.update(view.camera, region.name if region else None, view.along)
         attrs = self.backdrop.draw(self.layer, style, view.camera, PLAY_H // 8 + 1)
         self._scenery(world, region.name if region else None, view)
         self.road.draw(self._road_network(world), hero.pos, view)
         self._objects(world, view)
+        self._actions(world, view)
         self._creatures(world, view)
-        self._hero(world)
+        if hero.dead_for <= 0:                  # a dead hero is not drawn (0x6941)
+            self._hero(world)
         self._colourise(surface, attrs)
 
     def _colourise(self, surface: pygame.Surface, attrs: list[int]) -> None:
@@ -144,9 +148,10 @@ class StageRenderer:
 
     @staticmethod
     def _door_visible(world: World, d: SceneryDoor) -> bool:
-        """True if the hidden door ``d`` has been revealed."""
+        """True if the hidden door ``d`` shows: revealed, or the hero
+        carries something that shows invisible doors (0x7360)."""
         door = world.doors.get(d.door)
-        return bool(door and door.visible)
+        return bool(door and door.visible) or world.hero_sees_hidden()
 
     @staticmethod
     def _side_on(d: SceneryDoor, k: int, last: int, view: StageView) -> bool:
@@ -178,6 +183,21 @@ class StageRenderer:
             if gfx is not None:
                 self.layer.standing(gfx, view.screen_x(item.pos), STAGE_Y + OBJECT_ROW)
 
+    def _actions(self, world: World, view: StageView) -> None:
+        """What the actions draw (see ``systems.actions``): sprites centred
+        on a point with their top some rows into the stage, or at a fixed
+        place on the screen (a cave face in the sky)."""
+        for a in world.actions:
+            for sp in a.state.get("sprites", ()):
+                surf = self.bmp.get(sp["bitmap"], sp["flip"])
+                if surf is None:
+                    continue
+                if "screen" in sp:
+                    self.layer.blit(surf, *sp["screen"])
+                else:
+                    x = view.screen_x(sp["at"]) - surf.get_width() / 2
+                    self.layer.blit(surf, x, STAGE_Y + sp["row"])
+
     def _creatures(self, world: World, view: StageView) -> None:
         """Creatures on the hero's road. A Sidhe shows only while it walks
         across the view (0x85AB)."""
@@ -187,7 +207,7 @@ class StageRenderer:
                 continue
             if c.hunts and c.heading not in (cam.left, cam.right):
                 continue
-            frame = self.sprites.anim_frame(c.sprite, "walk", c.anim_t)
+            frame = self.sprites.anim_frame(c.sprite, "walk", c.stride)
             first, count = SIDHE_FRAMES
             index = first + frame % count if c.sprite == "sidhe" else gfx_index(c.sprite)
             if index is not None:
@@ -208,5 +228,6 @@ class StageRenderer:
         bottom = STAGE_Y + GROUND_ROW
         if mask is not None:
             self.layer.cut_out(mask, HERO_X - mask.get_width() / 2, bottom - mask.get_height())
-        self.layer.blit(ink, HERO_X - ink.get_width() / 2, bottom - ink.get_height())
+        if not world.hero_cloaked():            # the torc: only his outline (0x80A8)
+            self.layer.blit(ink, HERO_X - ink.get_width() / 2, bottom - ink.get_height())
 

@@ -14,7 +14,7 @@ from __future__ import annotations
 import random
 
 from ..config import DEFAULT, Settings
-from ..geometry import Facing
+from ..geometry import STEP, Facing
 from ..world.model import Creature, World
 from ..world.paths import EPS
 
@@ -50,7 +50,6 @@ class CreatureAI:
             if c.hunts:
                 continue
             c.daunted_for = max(0.0, c.daunted_for - dt)
-            c.anim_t += dt
             self._think(c)
             speed = self.rules.speed if c.speed is None else c.speed
             if c.daunted_for > 0:
@@ -88,6 +87,7 @@ class CreatureAI:
         while distance > EPS:
             c.pos, moved = net.step(c.pos, c.heading, distance, stop_at_nodes=True)
             distance -= moved
+            c.stride += moved / STEP
             if c.pos in net.nodes or moved <= EPS:
                 self._choose_exit(c)
                 if moved <= EPS and net.travel_limit(c.pos, c.heading) <= EPS:

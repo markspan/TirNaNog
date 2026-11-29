@@ -71,3 +71,24 @@ def test_decoded_world_from_tap_is_consistent_and_loads():
     assert {"DAISY", "HONEYCOMB", "LUGHS SPEAR", "FEATHER"} <= names
     w = world_from_dict(world)
     assert w.paths.contains(w.gateway)
+
+
+@pytest.mark.skipif(not TAP, reason="set TNN_TAP to your TIRNANOG.TAP to run")
+def test_actions_and_their_gifts_come_from_the_tap():
+    from collections import Counter
+
+    from tirnanog.original.builder import build
+    from tirnanog.original.memory import Memory
+
+    world, _ = build(Memory.from_tap(Path(TAP)))
+    kinds = Counter(a["kind"] for a in world["actions"])
+    assert kinds["wight"] == 6 and kinds["cave_face"] == 2 and kinds["seal"] == 1
+    seal = next(a for a in world["actions"] if a["kind"] == "seal")
+    assert "".join(s["letter"] for s in seal["stamps"]) == "ogam"
+    wards = {a["ward_gfx"] for a in world["actions"] if a["kind"] == "wight"}
+    assert wards <= {0x29, 0x2A, 0x2B, 0x2C, 0x2F}          # the gems
+    hidden = {i["name"] for i in world["items"] if "pos" not in i}
+    assert {"HARP", "NUADAS SWORD", "TORC", "STONE OF FAL", "CALUMS HAMMER"} <= hidden
+    assert world["combine"]["into"] == "torc" and world["oracle_area"] == "CNOC SUIL"
+    forest = next(c for c in world["creatures"] if c["id"] == "sidhe_forest_of_cern")
+    assert forest["leads"]["charm"] == "charm"

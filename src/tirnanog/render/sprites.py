@@ -36,7 +36,7 @@ from ..world.model import World
 from .placeholders import ANIMS, PAINTERS
 
 SCALE_STEPS = 32        # scaled copies are cached at multiples of 1/32
-ANIM_FPS = 10           # animation frames per second
+ANIM_FPS = 10           # frames per second of animations that run on time
 
 # ------------------------------------------------------------ the bank
 class SpriteBank:
@@ -95,12 +95,15 @@ class SpriteBank:
         frames = self._frames[name]
         return frames[index % len(frames)]
 
-    def anim_frame(self, name: str, anim: str, t: float, fps: float = ANIM_FPS) -> int:
-        """Frame index of ``anim`` at time ``t`` (falls back to 'stand')."""
+    def anim_frame(self, name: str, anim: str, clock: float) -> int:
+        """Frame index of ``anim`` once ``clock`` frames have passed (falls
+        back to 'stand'). Walking animations count map units walked, one
+        frame a step as in the original; others count time in frames of
+        :data:`ANIM_FPS`."""
         self._frame(name, 0)  # ensure loaded
         anims = self._anims[name]
         seq = anims.get(anim) or anims.get("stand") or [0]
-        return seq[int(t * fps) % len(seq)]
+        return seq[int(clock) % len(seq)]
 
     def get(self, name: str, frame: int = 0, scale: float = 1.0,
             flip: bool = False) -> pygame.Surface:
@@ -121,8 +124,9 @@ class SpriteBank:
 
 
 def hero_animation(world: World, thrust_time: float = DEFAULT.hero.thrust_time) -> tuple[str, float]:
-    """The hero's animation and its clock: thrusting, walking or standing."""
+    """The hero's animation and its clock in frames (see
+    :meth:`SpriteBank.anim_frame`): thrusting, walking or standing."""
     hero = world.hero
     if hero.thrust_t > 0:
-        return "thrust", thrust_time - hero.thrust_t
-    return ("walk", hero.anim_t) if hero.walking else ("stand", 0.3)
+        return "thrust", (thrust_time - hero.thrust_t) * ANIM_FPS
+    return ("walk", hero.stride) if hero.walking else ("stand", 0.0)

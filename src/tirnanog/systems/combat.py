@@ -26,7 +26,7 @@ import random
 from typing import Protocol
 
 from ..config import DEFAULT, EloRules, Settings
-from ..events import EventBus, HeroCaught, HeroDissipated, HeroStruck, Message
+from ..events import EventBus, HeroCaught, HeroDissipated, HeroStruck, Message, Sound
 from ..world.model import FULL_SHADE, Creature, World
 from .inventory import InventorySystem
 
@@ -128,6 +128,7 @@ class CombatSystem:
         self.model: CombatModel = model or RpgModel(settings.elo)
         self.hero_rules = settings.hero
         self.creature_rules = settings.creatures
+        self.respawn_time = settings.respawn_time
         bus.subscribe(HeroCaught, lambda _: self.dissipate())
 
     # ---------------------------------------------------------- stats
@@ -148,7 +149,7 @@ class CombatSystem:
         the thrust lasts.)
         """
         hero = self.world.hero
-        if hero.thrust_t > 0:
+        if hero.thrust_t > 0 or hero.busy:
             return
         hero.thrust_t = self.hero_rules.thrust_time
         foe = self._target_in_front()
@@ -182,6 +183,11 @@ class CombatSystem:
     def update(self, dt: float) -> None:
         """Banish, let ordinary creatures strike, and regain shade."""
         hero = self.world.hero
+        if hero.dead_for > 0:
+            hero.dead_for -= dt
+            if hero.dead_for <= 0:
+                self._reform()
+            return
         hero.thrust_t = max(0.0, hero.thrust_t - dt)
         self._banish()
         for c in self.world.creatures.values():
@@ -223,13 +229,26 @@ class CombatSystem:
                 self.bus.publish(Message(f"THE {c.name} IS BANISHED"))
 
     def dissipate(self) -> None:
-        """The hero dies: he drops everything and reforms at the gateway."""
+        """The hero dies: he drops everything where he falls, lies there
+        for ``respawn_time`` (the original's 60 loops, 0x690E) and then
+        reforms at the gateway."""
         hero = self.world.hero
+        if hero.dead_for > 0:
+            return
         self.inventory.drop_all()
+        hero.dead_for = self.respawn_time
+        hero.trap, hero.autorun, hero.walking, hero.thrust_t = 0, False, False, 0.0
+        self.bus.publish(Sound("death"))
+        self.bus.publish(HeroDissipated())
+        self.bus.publish(Message("YOUR SHADE FADES... AND REFORMS AT THE GATEWAY"))
+        if self.respawn_time <= 0:
+            self._reform()
+
+    def _reform(self) -> None:
+        """Back at the gateway, whole again (HeroInit, 0x60AC)."""
+        hero = self.world.hero
+        hero.dead_for = 0.0
         hero.pos = self.world.gateway
         hero.camera = self.world.gateway_facing
         hero.heading = hero.camera.right
         hero.shade = FULL_SHADE
-        hero.autorun = False
-        self.bus.publish(HeroDissipated())
-        self.bus.publish(Message("YOUR SHADE FADES... AND REFORMS AT THE GATEWAY"))

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pygame
 
+from .audio import Beeper
 from .config import DEFAULT, Settings
 from .events import EventBus, Message, QuestCompleted
 from .input import SELECT_ACTIONS, Action, InputMapper, InputState
@@ -28,6 +29,8 @@ from .systems.inventory import InventorySystem
 from .systems.movement import MovementSystem
 from .systems.rules import MAIN_QUEST, RuleSystem
 from .systems.sidhe import SidheSystem
+from .systems.traps import TrapSystem
+from .systems.actions import ActionSystem
 from .world.loader import load_world
 from .world.model import World
 
@@ -59,6 +62,8 @@ class Simulation:
         self.combat = CombatSystem(world, self.bus, self.inventory, self.rng,
                                    MODELS[combat](settings.elo), settings)
         self.rules = RuleSystem(world, self.bus, settings)
+        self.traps = TrapSystem(world, self.bus, self.inventory, settings)
+        self.actions = ActionSystem(world, self.bus, settings)
         self.bus.subscribe(QuestCompleted, self._on_quest)
 
     def _on_quest(self, ev: QuestCompleted) -> None:
@@ -73,6 +78,8 @@ class Simulation:
             return
         if self.frozen:
             return
+        if self.world.hero.busy and action not in (Action.SAVE, Action.LOAD):
+            return                              # caught or dead: no control
         match action:
             case Action.ROTATE_LEFT:
                 self.movement.rotate_camera(-1)
@@ -106,7 +113,7 @@ class Simulation:
         """Advance the game by ``dt`` seconds of play with input ``inp``.
 
         Order matters: the Sidhe judge a thrust before combat counts its
-        time down.
+        time down; the trap state is counted before the actions look at it.
         """
         for action in inp.pressed:
             self.handle(action)
@@ -116,6 +123,8 @@ class Simulation:
         self.ai.update(dt)
         self.sidhe.update(dt)
         self.combat.update(dt)
+        self.traps.update(dt)
+        self.actions.update(dt)
 
 
 def make_renderer(world: World, assets: Path, bank: SpriteBank):
@@ -152,6 +161,7 @@ class App:
         assets = asset_dir or Path("assets")
         self.renderer = make_renderer(self.sim.world, assets, SpriteBank(assets))
         self.hud = Hud(self.sim.bus, make_font(assets), settings)
+        self.beeper = Beeper(self.sim.bus, settings.audio)
         self.sim.bus.publish(Message("CUCHULAINN AWAKES AT THE GATEWAY"))
 
     def run(self) -> None:

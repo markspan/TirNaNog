@@ -8,9 +8,11 @@
    builds them (0x8BFC): from the end you enter, a rock with a door back
    at the start and, for a passage, a rock with the way out at the end;
 3. **regions and scenery**: one region per area with its backdrop style,
-   scenery rows with their doors, single bitmaps, and the objects that
-   action scenery hands over;
-4. **Sidhe**: one per area that has a Sidhe record;
+   scenery rows with their doors, single bitmaps, and the *actions* of
+   action scenery and caves (see :mod:`.actions`), with the objects they
+   hand over kept hidden until then;
+4. **Sidhe**: one per area that has a Sidhe record (the Forest of Cern's
+   one leads a hero carrying the Harp, 0x83E9);
 5. **keys**: a lock names the bitmap of its key; doors get the id of the
    object with that bitmap.
 
@@ -22,11 +24,12 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import replace
 
 from . import addresses as A
 from .checks import border_check
 from .frames import AREA_RAW, COMPASS, UNIT, Frame, edge, frames_for, snap
+from .actions import (CAVE_KINDS, action_kinds, read_cave_quests, read_object_at,
+                      read_stamps, read_texts, wight_ward)
 from .memory import Memory
 from .records import (EXIT_AREA_DOOR, EXIT_CAVE, Area, Exit, ObjectRecord, read_areas,
                       read_exits, read_objects, read_scenery_items, read_sidhe,
@@ -40,9 +43,19 @@ ROCK_DOOR = 0x40
 ROOM_SPACING = 80.0                               # world units between generated rooms
 ROOM_STRIP = -5 * AREA_RAW                        # their row, below the interiors
 
-# Object attribute bits shown as tags.
-ATTR_TAGS = ((0x01, "weapon"), (0x40, "oracle"), (0x10, "tool"), (0x02, "spear"),
-             (0x04, "book"))
+# Object attribute bits shown as tags ($DFCE is all of them, ORed).
+ATTR_TAGS = ((0x01, "weapon"), (0x02, "spear"), (0x04, "book"), (0x08, "conspicuous"),
+             (0x10, "tool"), (0x20, "charm"), (0x40, "oracle"), (0x80, "seer"))
+
+# Action positions in a cave room, as half values on its corridor (0x87BF,
+# 0x6A9C): the wight's ashes, where it wakes, where it bars the way back;
+# where a cave face starts to talk.
+WIGHT_ASHES, WIGHT_WAKES, WIGHT_BARS = 0xA7 / 2, 0xB7 / 2, 0xB6 / 2
+CAVE_FACE_TALKS = 0x84 / 2
+# The Forest of Cern's Sidhe, leading a hero with the Harp (0x841A, 0x8386):
+# where it walks to and where it starts again, as (v, u) half values.
+FOREST = 3
+LEAD_TO, LEAD_RESTART = (0xB4 / 2, 0x180 / 2), (0xB6 / 2, 0xB8 / 2)
 WEAPON_ATTACK = 3           # attack for the rated combat of any weapon
 POWER_MASK = 0x03           # weapon power, summed into $DFCF (0x7CCA)
 LIST_INDEX_MASK = 0x7F      # the game drops bit 7 of a cave's list index (0x8B90)
@@ -83,6 +96,13 @@ class WorldBuilder:
         self.report: dict = {"areas": [], "unresolved_locks": [], "notes": []}
         self._ids: Counter[str] = Counter()
         self._by_gfx: dict[int, list[str]] = {}
+        self.kinds = action_kinds(mem)
+        self.quests = read_cave_quests(mem)
+        self._gifts: dict[int, str] = {}           # cave action -> its gift's id
+        self._treasures: dict[int, str] = {}       # scenery bitmap -> hidden treasure id
+        self.texts = read_texts(mem)
+        self.world["actions"] = []
+        self.world["texts"] = self.texts
         self._placed: set[int] = set()
         self._snaps: list[float] = []
         self._rooms = 0
@@ -98,17 +118,44 @@ class WorldBuilder:
         """Id prefix for things in area ``n``."""
         return slug(self.areas[n].name)
 
-    def add_region(self, name: str, f: Frame, u0=0, v0=0, u1=255, v1=255,
-                   style: dict | None = None) -> None:
-        """A region covering half values (u0, v0)-(u1, v1) of frame ``f``."""
+    @staticmethod
+    def rect(f: Frame, u0=0, v0=0, u1=255, v1=255) -> list[float]:
+        """The engine rectangle covering half values (u0, v0)-(u1, v1) of ``f``."""
         (x0, y0), (x1, y1) = f(u0 - 0.5, v0 - 0.5), f(u1 + 0.5, v1 + 0.5)
-        r = {"name": name.upper(), "rect": [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]}
+        return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
+
+    def add_region(self, name: str, f: Frame, u0=0, v0=0, u1=255, v1=255,
+                   style: dict | None = None) -> list[float]:
+        """A region covering half values (u0, v0)-(u1, v1) of frame ``f``;
+        returns its rectangle."""
+        r = {"name": name.upper(), "rect": self.rect(f, u0, v0, u1, v1)}
         if style:
             r["style"] = style
         self.world["regions"].append(r)
+        return r["rect"]
 
-    def add_items(self, objects: list[ObjectRecord], f: Frame, snap_area: int | None = None,
-                  tags: list[str] | None = None) -> None:
+    def add_action(self, kind: str, f: Frame, zone: list[float], u: float, v: float,
+                   **data) -> dict:
+        """An action of ``kind`` at half values (u, v) of frame ``f``, live
+        while the hero is inside ``zone``. ``compass`` gives the true
+        direction of each local one (N, E, S, W): the action code tests
+        local cameras and measures along local axes."""
+        n = len(self.world["actions"])
+        entry = {"id": f"{kind}_{n}", "kind": kind, "zone": zone, "pos": f(u, v),
+                 "compass": [f.facing(k) for k in range(4)], **data}
+        self.world["actions"].append(entry)
+        return entry
+
+    def add_hidden(self, o: ObjectRecord) -> str:
+        """An object that is nowhere until an action hands it over; its id."""
+        before = len(self.world["items"])
+        self.add_items([o], None)
+        item = self.world["items"][before]
+        del item["pos"]
+        return item["id"]
+
+    def add_items(self, objects: list[ObjectRecord], f: Frame | None,
+                  snap_area: int | None = None, tags: list[str] | None = None) -> None:
         """Place ``objects`` in frame ``f`` (on the nearest road of
         ``snap_area`` if given). A list shared by two rooms is placed once."""
         for o in objects:
@@ -119,8 +166,8 @@ class WorldBuilder:
             self._ids[base] += 1
             iid = base if self._ids[base] == 1 else f"{base}_{self._ids[base]}"
             flags = [t for bit, t in ATTR_TAGS if o.attr & bit]
-            pos = self.at(snap_area, o.u, o.v) if snap_area else f(o.u, o.v)
-            item = {"id": iid, "name": o.name.upper(), "pos": pos,
+            pos = self.at(snap_area, o.u, o.v) if snap_area else f(o.u, o.v) if f else None
+            item = {"id": iid, "name": o.name.upper(), "pos": pos, "gfx": o.gfx,
                     "tags": flags + (tags or []) + [f"gfx_{o.gfx:02x}"],
                     "sprite": f"gfx_{o.gfx:02x}|{sprite_for(o.name)}"}
             if o.attr & 0x01:
@@ -188,15 +235,17 @@ class WorldBuilder:
         tf = self.frames[e.target]
         self._door(did, n, e, self.at(e.target, e.to_u, e.to_v), tf.facing((e.facing - 1) & 3))
 
-    def _new_room(self, end: int, name: str, style: dict, along: str) -> Frame:
+    def _new_room(self, end: int, name: str, style: dict, along: str
+                  ) -> tuple[Frame, list[float]]:
         """A corridor room from ROOM_START to ``end`` running ``along``
         that compass direction, so the camera stays as it was when the
-        hero walks in (0x8BDA)."""
+        hero walks in (0x8BDA); returns its frame and rectangle."""
         f = Frame((self._rooms * ROOM_SPACING, ROOM_STRIP), (COMPASS.index(along) - 1) & 3)
         self._rooms += 1
         self.world["paths"].append([f(ROOM_START, ROOM_AXIS), f(end, ROOM_AXIS)])
-        self.add_region(name, f, ROOM_START - 2, ROOM_AXIS - 2, end + 2, ROOM_AXIS + 2, style)
-        return f
+        rect = self.add_region(name, f, ROOM_START - 2, ROOM_AXIS - 2, end + 2,
+                               ROOM_AXIS + 2, style)
+        return f, rect
 
     def _room_rock(self, room: Frame, name: str, u: float, door_id: str, side: int,
                    door_u: float) -> None:
@@ -219,10 +268,30 @@ class WorldBuilder:
         f = self.frames[n]
         name = f"cave in {self.areas[n].name}"
         style = {"bg": 2 if e.facing >= 2 else 1, "sky": e.target, "ground": e.to_v}
-        room = self._new_room(CAVE_END, name, style, f.facing(e.side))
+        room, zone = self._new_room(CAVE_END, name, style, f.facing(e.side))
         self._door(did, n, e, room(ROOM_START + 1, ROOM_AXIS))
         self._way_back(room, name, did + "_out", n, e)
         self.add_items(self.list_objects(e, n), room)
+        self._cave_action(e, room, zone)
+
+    def _cave_action(self, e: Exit, room: Frame, zone: list[float]) -> None:
+        """The cave's action, if its exit names one (byte 10, 0x8B24)."""
+        kind = CAVE_KINDS.get(e.facing)
+        if kind == "wight":
+            self.add_action("wight", room, zone, WIGHT_ASHES, ROOM_AXIS,
+                            wakes=room(WIGHT_WAKES, ROOM_AXIS), bars=room(WIGHT_BARS, ROOM_AXIS),
+                            ward_gfx=wight_ward(e.to_v))
+        elif kind == "cave_face":
+            q = self.quests[e.facing]
+            if e.facing not in self._gifts:
+                self._gifts[e.facing] = self.add_hidden(q.gift)
+            name = "cernos" if e.facing == 2 else "dhomnuil"
+            ask = "ask_crown" if e.facing == 2 else "ask_ravens"
+            self.add_action("cave_face", room, zone, CAVE_FACE_TALKS, ROOM_AXIS,
+                            wants_gfx=q.wants, gives=self._gifts[e.facing], colour=e.to_v,
+                            say={"name": self.texts[name], "ask": self.texts[ask],
+                                 "greet": self.texts["greet"], "wrong": self.texts["wrong"],
+                                 "thanks": self.texts["thanks"]})
 
     def _passage(self, did: str, n: int, e: Exit) -> None:
         """A passage, built from the end you enter (0x8BFC): a rock with a
@@ -235,8 +304,8 @@ class WorldBuilder:
             self.report["notes"].append(f"passage {did} links to unknown record {e.link:04x}")
             return
         end = PASSAGE_END[e.type]
-        room = self._new_room(end, "passage", {"bg": 2, "sky": e.target, "ground": e.to_v},
-                              self.frames[n].facing(e.side))
+        room, _ = self._new_room(end, "passage", {"bg": 2, "sky": e.target, "ground": e.to_v},
+                                 self.frames[n].facing(e.side))
         self._door(did, n, e, room(ROOM_START + 1, ROOM_AXIS))
         self._way_back(room, "passage", did + "_back", n, e)
         self.world["doors"].append({
@@ -277,17 +346,35 @@ class WorldBuilder:
                                           "items": st.items, "doors": doors})
 
     def _scenery_items(self, n: int, treasures: dict[int, ObjectRecord]) -> None:
-        """Area ``n``'s single bitmaps. Action scenery that hands over an
-        object also places that object (until the action is decoded)."""
+        """Area ``n``'s single bitmaps; action scenery becomes an action."""
         f, name = self.frames[n], self.areas[n].name.upper()
         for it in read_scenery_items(self.mem, self.areas[n]):
             odd = (bitmap_width(self.mem, it.bitmap) & 1) / 2
-            if it.action and it.bitmap in treasures:
-                t = replace(treasures[it.bitmap], addr=-it.v << 8 | it.u, v=it.v, u=it.u)
-                self.add_items([t], f, snap_area=n, tags=["from_action"])
             self.world["scenery"].append({"area": name, "pos": f(it.u + odd, it.v + odd),
                                           "bitmap": it.bitmap, "flip": it.mirrored,
                                           "action": it.action})
+            kind = self.kinds.get(it.bitmap) if it.action else None
+            if kind:
+                self._scenery_action(kind, n, it.u + odd, it.v + odd, it.bitmap,
+                                     it.mirrored, treasures)
+
+    def _scenery_action(self, kind: str, n: int, u: float, v: float, bitmap: int,
+                        flip: bool, treasures: dict[int, ObjectRecord]) -> None:
+        """The action of a scenery item (0x768A), with what its code needs."""
+        f, data = self.frames[n], {"bitmap": bitmap, "flip": flip}
+        if kind == "treasure":
+            if bitmap not in self._treasures:
+                self._treasures[bitmap] = self.add_hidden(treasures[bitmap])
+            data.update(gives=self._treasures[bitmap], say=self.texts["treasure"])
+        elif kind in ("seal", "tablet"):
+            stamps = read_stamps(self.mem, A.SEAL_LIST if kind == "seal" else A.TABLET_LIST)
+            data["stamps"] = [{"gfx": s.gfx, "letter": s.letter, "offset": s.offset}
+                              for s in stamps]
+            if kind == "seal":
+                data["say"] = self.texts["win"]
+        elif kind == "nathair":
+            data["say"] = self.texts["nathair"]
+        self.add_action(kind, f, self.rect(f), u, v, **data)
 
     # ------------------------------------------------------------ step 4
     def add_sidhe(self) -> None:
@@ -302,10 +389,15 @@ class WorldBuilder:
             on_ew = any(axis == sv and e1 <= su <= e2 for axis, e1, e2 in a.ew)
             if on_ew != (local in (1, 3)):
                 local = 1 if on_ew else 2          # turn it along its road
-            self.world["creatures"].append({
-                "id": f"sidhe_{slug(a.name)}", "name": "SIDHE",
-                "pos": self.frames[n](su, sv), "heading": self.frames[n].facing(local),
-                "hunts": True, "sprite": "sidhe", "tags": ["sidhe"], "record": f"{s.addr:04x}"})
+            sidhe = {"id": f"sidhe_{slug(a.name)}", "name": "SIDHE",
+                     "pos": self.frames[n](su, sv), "heading": self.frames[n].facing(local),
+                     "hunts": True, "sprite": "sidhe", "tags": ["sidhe"],
+                     "record": f"{s.addr:04x}"}
+            if n == FOREST:
+                f = self.frames[n]
+                sidhe["leads"] = {"charm": "charm", "to": f(LEAD_TO[1], LEAD_TO[0]),
+                                  "restart": f(LEAD_RESTART[1], LEAD_RESTART[0])}
+            self.world["creatures"].append(sidhe)
 
     # ------------------------------------------------------------ step 5
     def resolve_keys(self) -> None:
@@ -324,6 +416,10 @@ class WorldBuilder:
     def finish(self) -> tuple[dict, dict]:
         """Add the start position and the self-checks; return (world, report)."""
         start = self.frames[A.START_AREA](A.START_U, A.START_V)
+        torc = self.add_hidden(read_object_at(self.mem, A.TORC))
+        next(i for i in self.world["items"] if i["id"] == torc)["tags"].append("cloak")
+        self.world["combine"] = {"gfx": A.HALF_TORC_GFX, "into": torc}
+        self.world["oracle_area"] = self.areas[A.ORACLE_AREA].name.upper()
         self.world.update({"gateway": {"pos": start, "facing": "N"}, "altar": start,
                            "seal_tag": "seal", "anchors": []})
         check = border_check(self.areas, self.grid)

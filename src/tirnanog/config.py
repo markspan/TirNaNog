@@ -38,6 +38,15 @@ class Display:
 
 
 @dataclass(frozen=True)
+class Audio:
+    """The beeper sounds (``audio.Beeper``)."""
+
+    enabled: bool = True
+    volume: float = 0.25        # 0..1 of full scale
+    sample_rate: int = 44100    # used if the mixer is not open yet
+
+
+@dataclass(frozen=True)
 class Perspective:
     """The fallback perspective renderer, used for maps without the
     original art (see ``render.perspective``)."""
@@ -54,7 +63,8 @@ class Perspective:
 class HeroRules:
     """How the hero moves, carries and recovers."""
 
-    speed: float = 2.5          # the original is about 1.6
+    speed: float = 12.5 / 8     # as the original: a map unit every 4 TV frames
+                                # (12.5 a second, measured under emulation)
     reach: float = 0.9          # radius for picking up and thrusting
     pockets: int = 4            # the original's carrying limit
     shade_regen: float = 0.02   # shade regained per second (full shade is 1.0)
@@ -84,13 +94,13 @@ class SidheRules:
     docs/reverse-engineering.md). Distances come from the original's map
     units divided by 8."""
 
-    speed_ratio: float = 0.5    # one step every other frame, the hero one a frame
+    speed_ratio: float = 0.5    # a step every other game loop, the hero one a loop
     warn_distance: float = 20 / 8      # "sidhe!" within this on both axes
     touch_distance: float = 6 / 8      # closer than this on both axes kills
     thrust_reach: float = 8 / 8        # the thrust lands this far ahead ...
     thrust_window: float = 3 / 8       # ... give or take this much
     thrust_power: int = 2       # carried weapon power needed (attr & 3, summed)
-    vanish_time: float = 4.7    # 30 Sidhe steps = 60 frames of play
+    vanish_time: float = 4.8    # 30 Sidhe steps = 60 game loops of 4 TV frames
 
 
 @dataclass(frozen=True)
@@ -111,12 +121,15 @@ class Settings:
     """Everything tunable, one section per concern."""
 
     display: Display = field(default_factory=Display)
+    audio: Audio = field(default_factory=Audio)
     perspective: Perspective = field(default_factory=Perspective)
     hero: HeroRules = field(default_factory=HeroRules)
     creatures: CreatureRules = field(default_factory=CreatureRules)
     sidhe: SidheRules = field(default_factory=SidheRules)
     elo: EloRules = field(default_factory=EloRules)
     message_time: float = 4.0   # how long a status-panel message stays
+    loop_time: float = 4 / 50   # the original's game loop: every 4 TV frames
+    respawn_time: float = 4.8   # a dead hero lies 60 loops before he reforms (0x6913)
 
     @property
     def sidhe_speed(self) -> float:

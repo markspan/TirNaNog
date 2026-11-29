@@ -1,8 +1,10 @@
 """Save and restore the mutable parts of the world as JSON.
 
 Static data (paths, props, regions) comes from the map file, so a save only
-stores what can change: hero, item locations, creature state, door locks
-and quest flags. Like the original, saves are numbered "versions".
+stores what can change: hero, item locations, creature state, door locks,
+quest flags, and what the original's actions have taken (the letters on
+the Altar and the tablet). The actions' moment-to-moment state is not
+kept: like the original, they start afresh when next in view. Like the original, saves are numbered "versions".
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ from typing import Any
 from .geometry import Facing, Vec2
 from .world.model import World
 
-FORMAT = 2
+FORMAT = 3
 """Save file format version; older files are refused."""
 
 
@@ -30,15 +32,20 @@ def snapshot(world: World) -> dict[str, Any]:
         "format": FORMAT,
         "hero": {"pos": _pos(h.pos), "camera": h.camera.name, "heading": h.heading.name,
                  "pockets": list(h.pockets), "selected": h.selected, "shade": h.shade,
-                 "rating": h.rating, "victories": h.victories},
+                 "rating": h.rating, "victories": h.victories, "trap": h.trap,
+                 "dead_for": h.dead_for},
         "items": {i.id: {"pos": _pos(i.pos), "holder": i.holder} for i in world.items.values()},
         "creatures": {c.id: {"pos": _pos(c.pos), "heading": c.heading.name,
                              "hostile": c.hostile, "wants": c.wants, "gives": c.gives,
-                             "daunted_for": c.daunted_for}
+                             "daunted_for": c.daunted_for, "leading": c.leading}
                       for c in world.creatures.values()},
         "doors": {d.id: {"locked": d.locked} for d in world.doors.values()},
         "flags": sorted(world.flags),
         "banished": sorted(world.banished),
+        "stamps": {str(k): [list(s) for s in v] for k, v in world.stamps.items()},
+        "marked": {a.id: [s["gfx"] for s in a.data["stamps"]]
+                   for a in world.actions if "stamps" in a.data},
+        "clock": world.clock,
     }
 
 
@@ -51,6 +58,7 @@ def restore(world: World, data: dict[str, Any]) -> None:
     h.camera, h.heading = Facing[hd["camera"]], Facing[hd["heading"]]
     h.pockets, h.selected, h.shade = list(hd["pockets"]), hd["selected"], hd["shade"]
     h.rating, h.victories = hd["rating"], hd["victories"]
+    h.trap, h.dead_for = hd["trap"], hd["dead_for"]
     for iid, d in data["items"].items():
         item = world.items[iid]
         item.pos = Vec2.from_seq(d["pos"]) if d["pos"] else None
@@ -62,10 +70,17 @@ def restore(world: World, data: dict[str, Any]) -> None:
         c = world.creatures[cid]
         c.pos, c.heading = Vec2.from_seq(d["pos"]), Facing[d["heading"]]
         c.hostile, c.wants, c.gives = d["hostile"], d["wants"], d["gives"]
-        c.daunted_for = d["daunted_for"]
+        c.daunted_for, c.leading = d["daunted_for"], d["leading"]
     for did, d in data["doors"].items():
         world.doors[did].locked = d["locked"]
     world.flags = set(data["flags"])
+    world.stamps = {int(k): [(s[0], s[1]) for s in v] for k, v in data["stamps"].items()}
+    for a in world.actions:
+        a.state.clear()
+        for st, gfx in zip(a.data.get("stamps", ()), data["marked"].get(a.id, ())):
+            st["gfx"] = gfx
+    world.wanted, world.wanted_gift = 0, None
+    world.clock = data["clock"]
     world.invalidate_paths()
 
 

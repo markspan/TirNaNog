@@ -54,6 +54,7 @@ class Bitmaps:
         """Load the tables and font from ``asset_dir``; bitmaps load on first use."""
         self.dir = asset_dir
         self._cache: dict[tuple[int, bool], pygame.Surface | None] = {}
+        self._stamps: dict[int, tuple[tuple[str, int], ...]] = {}
         tables = json.loads((asset_dir / STAGE_TABLES).read_text("utf-8"))
         self.sky: list[int] = tables["sky"]
         self.hero_masks: list[int] = tables["hero_masks"]
@@ -67,10 +68,39 @@ class Bitmaps:
         if key not in self._cache:
             path = self.dir / f"gfx_{index & 0xFF:02x}.png"
             surf = _one_bit(pygame.image.load(str(path))) if path.exists() else None
-            if surf is not None and flip:
-                surf = pygame.transform.flip(surf, True, False)
+            if surf is not None:
+                surf = self._stamped(index & 0xFF, surf)
+                if flip:
+                    surf = pygame.transform.flip(surf, True, False)
             self._cache[key] = surf
         return self._cache[key]
+
+    def set_stamps(self, stamps: dict[int, list[tuple[str, int]]]) -> None:
+        """Letters stamped into bitmaps (the Altar's and the tablet's), as
+        (letter, byte offset) per bitmap. The original writes them into
+        the bitmap itself (0x7A35), so every picture using it shows them."""
+        new = {k: tuple(v) for k, v in stamps.items()}
+        if new == self._stamps:
+            return
+        for index in set(new) | set(self._stamps):
+            self._cache.pop((index, False), None)
+            self._cache.pop((index, True), None)
+        self._stamps = new
+
+    def _stamped(self, index: int, surf: pygame.Surface) -> pygame.Surface:
+        """``surf`` with bitmap ``index``'s letters: each 8 by 8, half a
+        character right of the byte it is given at (row * width + column)."""
+        letters = self._stamps.get(index)
+        if not letters:
+            return surf
+        surf, width = surf.copy(), max(1, surf.get_width() // 8)
+        for letter, offset in letters:
+            row, col = divmod(offset, width)
+            code = ord(letter) - 0x20
+            surf.fill(PAPER, (col * 8 + 4, row, 8, 8))
+            if 0 <= code < len(self.glyphs):
+                surf.blit(self.glyphs[code], (col * 8 + 4, row))
+        return surf
 
     def width_chars(self, index: int) -> int:
         """Width of bitmap ``index`` in 8-pixel characters (0 if missing)."""

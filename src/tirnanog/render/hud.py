@@ -1,7 +1,8 @@
 """The status panel along the bottom of the screen.
 
 As in the original it shows the pockets (the selected one marked with an
-asterisk), a compass for the camera direction, the latest messages
+asterisk), a compass that turns with the view (the direction the camera
+looks is always at the top, under a fixed arrow), the latest messages
 ("information volunteered by creatures") and the location name. A shade
 bar and the hero's rating are added because this remake makes those
 hidden values visible.
@@ -23,13 +24,23 @@ from .palette import SPECTRUM as C
 
 # Layout in canvas pixels, relative to the panel's top-left.
 COMPASS_CENTRE = (22, 26)
-COMPASS_ARM, COMPASS_LABEL = 14, 7
+COMPASS_ARM, COMPASS_LABEL = 19, 10
+COMPASS_ARROW = 4                   # half length of the up arrow in the middle
+#: Screen direction (dx, dy; +y down) of a compass point that is this many
+#: quarter turns clockwise from the camera direction: ahead is up.
+SCREEN_DIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 POCKETS_X, POCKET_COLUMN, POCKETS_Y, LINE_H = 48, 74, 3, 9
 SHADE_BAR = (200, 3, 54, 6)         # x, y, width, height of the frame
 RATING_POS = (200, 12)
 MESSAGES_POS = (48, 22)
 MESSAGE_LINES = 2
 LOCATION_Y = 46
+
+
+def compass_layout(camera: Facing) -> dict[Facing, tuple[int, int]]:
+    """Where each compass letter goes, as a screen direction (+y down):
+    ``camera`` at the top, ``camera.right`` on the right."""
+    return {f: SCREEN_DIRS[(f - camera) % 4] for f in Facing}
 
 
 class Hud:
@@ -99,14 +110,20 @@ class Hud:
                        "bright_yellow" if mark == "*" else "bright_white")
 
     def _compass(self, surface: pygame.Surface, camera: Facing, centre: tuple[int, int]) -> None:
-        """A compass rose; the arm the camera looks along is highlighted."""
+        """The compass as in the original: a blue rose and a green arrow
+        pointing up, with the letters turned so the way the camera looks
+        is at the top and screen-right is on the right."""
         cx, cy = centre
-        for f in Facing:
-            v = f.vector
-            tip = (cx + round(v.x * COMPASS_ARM), cy - round(v.y * COMPASS_ARM))  # +y is up
-            colour = "bright_green" if f == camera else "bright_blue"
-            pygame.draw.line(surface, C[colour], centre, tip, 1)
-            pygame.draw.circle(surface, C[colour], tip, 2)
-            lx = cx + round(v.x * COMPASS_LABEL) - 2
-            ly = cy - round(v.y * COMPASS_LABEL) - 3
-            self._text(surface, f.letter, (lx, ly), colour)
+        blue, green = C["bright_blue"], C["bright_green"]
+        inner = COMPASS_LABEL + 5                # arms start outside the letters
+        for dx, dy in SCREEN_DIRS:
+            tip = (cx + dx * COMPASS_ARM, cy + dy * COMPASS_ARM)
+            pygame.draw.line(surface, blue, (cx + dx * inner, cy + dy * inner), tip, 1)
+            pygame.draw.circle(surface, blue, tip, 2)
+        top, a = cy - COMPASS_ARROW, COMPASS_ARROW
+        pygame.draw.line(surface, green, (cx, top), (cx, cy + a), 1)
+        pygame.draw.polygon(surface, green, [(cx, top), (cx - 2, top + 2), (cx + 2, top + 2)])
+        for f, (dx, dy) in compass_layout(camera).items():
+            glyph = self.font.render(f.letter, green)
+            surface.blit(glyph, (cx + dx * COMPASS_LABEL - glyph.get_width() // 2,
+                                 cy + dy * COMPASS_LABEL - glyph.get_height() // 2))

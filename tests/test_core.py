@@ -8,6 +8,7 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pytest
 
+from tirnanog.config import DEFAULT
 from tirnanog.input import Action
 from tirnanog.game import Simulation
 from tirnanog.geometry import Facing, Vec2
@@ -153,8 +154,10 @@ def test_dissipation_drops_everything_and_returns_to_gateway():
     route(s, (-18, 0)); s.handle(Action.PICK_UP)
     s.world.hero.shade = 0.0
     s.step(1 / 50, InputState())
-    assert s.world.hero.pos == Vec2(0, 0) and not s.world.hero.pockets
-    assert s.world.items["seal_1"].pos == Vec2(-18, 0)
+    assert not s.world.hero.pockets and s.world.items["seal_1"].pos == Vec2(-18, 0)
+    assert s.world.hero.pos == Vec2(-18, 0) and s.world.hero.busy    # lies there a while
+    s.step(DEFAULT.respawn_time, InputState())
+    assert s.world.hero.pos == Vec2(0, 0) and not s.world.hero.busy
 
 
 # ------------------------------------------------------------------ saves

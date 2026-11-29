@@ -51,3 +51,28 @@ CHARSET = 0xFD00            # 96 glyphs of 8 bytes, characters 0x20..0x7F
 # :mod:`.catalogue`); kept for the raw dump.
 LOCATION_TABLE = 0xE018
 LOCATION_COUNT = 22
+
+# ------------------------------------------------------------ actions
+# Scenery items flagged as actions are not drawn by the stage code; each
+# registers a handler from this table instead (0x768A).
+ACTION_TABLE = 0x7663       # entries [bitmap][handler word], 13 of them
+ACTION_COUNT = 13
+SEAL_LIST = 0x8DA7          # the Altar: 5 x [object bitmap][letter][offset in bitmap]
+TABLET_LIST = 0x8DED        # the tablet: the same, 5 entries (the last empty)
+STAMP_SLOTS = 5
+TORC = 0x7DBA               # object record: the torc both half torcs make (0x7E28)
+HALF_TORC_GFX = 0x6F
+# Cave rooms with a quest face (exit byte 10 = 2, 3): the flag byte (1
+# until the gift is given), then the gift's object record; the wanted
+# object's bitmap is an operand in the code.
+CAVE_QUESTS = {2: (0x6A41, 0x6B4F), 3: (0x6A4D, 0x6B5C)}
+CAVE_WIGHT = 1              # exit byte 10 = 1: a cave wight in the ashes (0x87BF)
+WIGHT_WARD_BASE = 0x28      # its ward: bitmap 0x28 + paper colour of the ground (0x8876)
+
+# Texts the action code prints (each '^'-terminated; '+' is a new line).
+TEXTS = {
+    "sidhe": 0x83D1, "nathair": 0x786E, "treasure": 0xF40E, "win": 0x6CEB,
+    "cernos": 0x6A85, "dhomnuil": 0x6A92, "greet": 0x6B65, "ask_crown": 0x6B95,
+    "ask_ravens": 0x6BB5, "wrong": 0x6BF1, "thanks": 0x6C17,
+}
+ORACLE_AREA = 13            # Cnoc Suil: oracle objects dropped here speak (0x7EC0)

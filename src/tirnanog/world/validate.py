@@ -30,6 +30,12 @@ def problems(world: World) -> list[str]:
             found.append(f"door {d.id} key {d.key!r} does not exist")
     revealed = {r for rule in world.rules for r in rule.reveal}
     given = {c.gives for c in world.creatures.values() if c.gives}
+    given |= {a.data["gives"] for a in world.actions if a.data.get("gives")}
+    if world.combine:
+        given.add(world.combine[1])
+    for a in world.actions:
+        if a.data.get("gives") and a.data["gives"] not in world.items:
+            found.append(f"action {a.id} gives unknown item {a.data['gives']!r}")
     for i in world.items.values():
         if i.pos is not None and i.holder is not None:
             found.append(f"item {i.id} has both pos and holder")

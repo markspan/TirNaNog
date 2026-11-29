@@ -67,8 +67,10 @@ class ObjectRecord:
     """An object: ``[v][u][gfx][attr][next word]name^``.
 
     ``gfx`` is its bitmap; ``attr`` bits 0-1 its weapon power, bit 0 a
-    weapon, 0x04 the book, 0x10 a tool, 0x40 an oracle's ore. The text
-    after the name, behind a ``+``, is its message.
+    weapon, 0x04 the book (wards off faces), 0x08 conspicuous (spoils the
+    torc), 0x10 a tool, 0x20 the harp's charm, 0x40 an oracle's ore, 0x80
+    shows invisible doors. The text after the name, behind a ``+``, is its
+    message.
     """
 
     addr: int

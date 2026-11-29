@@ -8,6 +8,7 @@ player's TAP at runtime and write into a local, git-ignored cache
 * :mod:`.memory`: the TAP laid out as the Spectrum's 64 KiB memory.
 * :mod:`.addresses`: where the game keeps what (its memory map).
 * :mod:`.records`: typed readers for the game's data records.
+* :mod:`.actions`: the data the action code uses (kinds, lists, gifts, texts).
 * :mod:`.frames`: placing each area's local coordinates on one map.
 * :mod:`.builder`: turning the records into a world JSON for the engine.
 * :mod:`.checks`: self-checks of the decoded map.

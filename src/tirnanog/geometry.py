@@ -14,6 +14,10 @@ from dataclasses import dataclass
 from enum import IntEnum
 import math
 
+#: The original's map unit in world units: one step of the hero, one
+#: frame of a walking animation, 4 pixels on the stage.
+STEP = 1 / 8
+
 
 @dataclass(frozen=True, slots=True)
 class Vec2:
@@ -52,12 +56,12 @@ class Vec2:
         """Round coordinates that are within ``eps`` of an eighth of a unit.
 
         Movement accumulates float error; snapping keeps walkers exactly
-        on junction nodes so path lookups stay exact. The original map's
-        roads lie on half map units, which are eighths here.
+        on junction nodes so path lookups stay exact. Everything in the
+        original map lies on whole map units (:data:`STEP`), eighths here.
         """
         def snap(v: float) -> float:
             """``v`` moved onto the nearest eighth if it is within ``eps``."""
-            r = round(v * 8) / 8
+            r = round(v / STEP) * STEP
             return r if abs(v - r) < eps else v
 
         return Vec2(snap(self.x), snap(self.y))

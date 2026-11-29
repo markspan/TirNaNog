@@ -17,8 +17,8 @@ impossible. Rotating therefore snaps the hero onto a node within
 from __future__ import annotations
 
 from ..config import DEFAULT, Settings
-from ..events import DoorEntered, EventBus, Message
-from ..geometry import Facing
+from ..events import AreaEntered, DoorEntered, EventBus, Message, Sound
+from ..geometry import STEP, Facing
 from ..world.model import Door, World
 from ..world.paths import EPS
 
@@ -33,11 +33,15 @@ class MovementSystem:
         self.hero_rules = settings.hero
         self.guard_gap = settings.creatures.guard_gap
         self._last_bump: str | None = None      # last door or guard we told about
+        self._area: str | None = None
 
     # ----------------------------------------------------------- camera
     def rotate_camera(self, quarter_turns: int) -> None:
-        """Turn the view clockwise by ``quarter_turns`` (negative: anticlockwise)."""
+        """Turn the view clockwise by ``quarter_turns`` (negative: anticlockwise).
+        Not while caught, even by something he is warded against."""
         hero = self.world.hero
+        if hero.trap or hero.dead_for > 0:
+            return
         node = self.world.paths.nearest_node(hero.pos, self.hero_rules.junction_snap)
         if node is not None:
             hero.pos = node
@@ -49,6 +53,11 @@ class MovementSystem:
     def update(self, dt: float, screen_dir: int) -> None:
         """Walk the hero. ``screen_dir`` is -1 (left), 0 (stand) or +1 (right)."""
         hero = self.world.hero
+        self._note_area()
+        if hero.walking_on and screen_dir:
+            screen_dir = hero.screen_dir             # only on the way he was going
+        elif hero.busy:
+            return
         if screen_dir == 0 and hero.autorun:
             screen_dir = hero.screen_dir
         if screen_dir == 0:
@@ -61,11 +70,20 @@ class MovementSystem:
         hero.walking = moved > 0
         if moved > 0:
             hero.pos = new_pos
-            hero.anim_t += dt
+            hero.stride += moved / STEP
             self._last_bump = None
             self._check_door_entry(direction)
         else:
             self._bump_locked_door(direction)
+
+    def _note_area(self) -> None:
+        """Announce a new area, as the original prints its name with a beep."""
+        name = self.world.region_name(self.world.hero.pos)
+        if name != self._area:
+            if self._area is not None:
+                self.bus.publish(AreaEntered(name))
+                self.bus.publish(Sound("location"))
+            self._area = name
 
     def _guard_limit(self, direction: Facing) -> float:
         """How far the hero may advance before a guard he is not protected

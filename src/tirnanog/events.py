@@ -65,6 +65,31 @@ class HeroStruck:
 
 
 @dataclass(frozen=True, slots=True)
+class SidheWarning:
+    """A Sidhe came close: the original prints "sidhe!" and beeps."""
+    by_creature: str
+
+
+@dataclass(frozen=True, slots=True)
+class HeroTrapped:
+    """Something caught the hero (a face, the Olc weed, a cave wight).
+    ``warded``: he carried its ward, so it only holds him a moment."""
+    warded: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Sound:
+    """Play one of the original's beeps by name (see ``audio``)."""
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
+class AreaEntered:
+    """The hero walked into another area (the location name is printed)."""
+    name: str
+
+
+@dataclass(frozen=True, slots=True)
 class HeroCaught:
     """A creature reached the hero and kills him outright (the Sidhe's touch)."""
     by_creature: str

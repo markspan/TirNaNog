@@ -25,8 +25,16 @@ directions as ``"N"``, ``"E"``, ``"S"``, ``"W"``; ``?`` marks optional keys)::
                     | {"area", "pos", "bitmap", "flip"?, "action"?}], # a single
       "rules":     [{"id", "on"?, "item", "at" | "near", "radius"?,
                      "requires_items"?, "requires_flags"?, "consume"?, "reveal"?,
-                     "set_flags"?, "pacify"?, "message"?, "win"?, "once"?}]
+                     "set_flags"?, "pacify"?, "message"?, "win"?, "once"?}],
+      "actions":   [{"id", "kind", "pos", "zone": [x0, y0, x1, y1],
+                     "compass": [N, E, S, W], ...kind data}],   # see systems.actions
+      "texts":     {name: text},                  # the original's messages
+      "combine":   {"gfx", "into"},               # two half torcs make the torc
+      "oracle_area": name                         # where oracle objects speak
     }
+
+Items may carry ``"gfx"``, the original's bitmap number; Sidhe may carry
+``"leads": {"charm", "to", "restart"}`` (see ``systems.sidhe``).
 
 Scenery row doors are ``{"item", "facing", "bitmap", "door"?, "lock"?,
 "hidden"?, "at"?}`` (see :class:`~tirnanog.world.model.SceneryDoor`).
@@ -42,8 +50,8 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry import Facing, Vec2
-from .model import (Anchor, Creature, Door, Hero, Item, Prop, Region, Rule, Scenery,
-                    SceneryDoor, World)
+from .model import (Action, Anchor, Creature, Door, Hero, Item, Prop, Region, Rule,
+                    Scenery, SceneryDoor, World)
 from .paths import Segment
 from .validate import validate
 
@@ -101,11 +109,12 @@ def parse_item(d: Data) -> Item:
         tags=frozenset(d.get("tags", [])), sprite=d.get("sprite", "item"),
         protects=tuple((p["tag"], p.get("region")) for p in d.get("protects", [])),
         banishes=frozenset(d.get("banishes", [])),
-        invisible=d.get("invisible", False), description=d.get("description", ""))
+        invisible=d.get("invisible", False), description=d.get("description", ""),
+        gfx=d.get("gfx"))
 
 
 _CREATURE_FIELDS = ("hostile", "sight", "speed", "wants", "gives", "says", "sprite",
-                    "guard", "rating", "hunts")
+                    "guard", "rating", "hunts", "leads")
 
 
 def parse_creature(d: Data) -> Creature:
@@ -158,6 +167,16 @@ def parse_region(d: Data) -> Region:
     return Region(d["name"], *d["rect"], style=d.get("style"))
 
 
+_ACTION_KEYS = ("id", "kind", "pos", "zone", "compass")
+
+
+def parse_action(d: Data) -> Action:
+    """An action record; keys beyond the common ones are its data."""
+    return Action(id=d["id"], kind=d["kind"], pos=Vec2.from_seq(d["pos"]),
+                  zone=tuple(d["zone"]), compass=tuple(Facing.parse(c) for c in d["compass"]),
+                  data={k: v for k, v in d.items() if k not in _ACTION_KEYS})
+
+
 def parse_anchor(d: Data) -> Anchor:
     """An anchor record."""
     return Anchor(d["name"], Vec2.from_seq(d["pos"]), d.get("radius", float("inf")))
@@ -189,6 +208,10 @@ def world_from_dict(data: Data) -> World:
         rules=[parse_rule(d) for d in data.get("rules", [])],
         anchors=[parse_anchor(a) for a in data.get("anchors", [])],
         scenery=[parse_scenery(s) for s in data.get("scenery", [])],
+        actions=[parse_action(a) for a in data.get("actions", [])],
+        texts=dict(data.get("texts", {})),
+        combine=(data["combine"]["gfx"], data["combine"]["into"]) if "combine" in data else None,
+        oracle_area=data.get("oracle_area", ""),
     )
     for c in world.creatures.values():
         if c.hunts:

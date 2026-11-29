@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from ..geometry import Facing, Vec2
+from ..geometry import STEP, Facing, Vec2
 from .paths import PathNetwork, Segment
 
 DOOR_DEPTH = 0.6
@@ -17,6 +17,21 @@ DOOR_DEPTH = 0.6
 
 FULL_SHADE = 1.0
 """The hero's shade (life) when unharmed."""
+
+#: ``World.wanted`` value meaning "tell me of any drop" (the Altar, the tablet).
+WANT_ANY = 1
+
+WARDED, WARD_END = 0x0A, 0x11
+"""``Hero.trap`` runs from WARDED to WARD_END when the hero carried the
+ward of what caught him: a moment without turning, nothing worse."""
+
+TRAPPED = 0x14
+"""``Hero.trap`` from this value up: caught (by a face, the Olc weed or a
+cave wight), as the original's $E003."""
+
+TRAP_DROP = 0x18
+"""At this ``Hero.trap`` the caught hero drops his object; until then he
+may still walk on the way he was going (0x6974)."""
 
 
 @dataclass
@@ -52,6 +67,7 @@ class Item:
     banishes: frozenset[str] = frozenset()
     invisible: bool = False
     description: str = ""
+    gfx: int | None = None      # the original's bitmap number, which its code matches on
 
 
 @dataclass
@@ -124,6 +140,47 @@ class Scenery:
     bitmap: int | None = None
     flip: bool = False
     action: bool = False
+
+
+@dataclass
+class Action:
+    """One of the original's actions (see ``systems.actions``): a place
+    where something happens, such as the Olc weed, a cave wight in its
+    ashes or the Altar of the Seal.
+
+    It is live while the hero is inside ``zone``. The original's action
+    code tests the camera and measures distances in its area's own frame;
+    ``compass`` names the true direction of each local one (N, E, S, W).
+    ``data`` holds what the kind needs (from the map), ``state`` what it
+    changes as it runs (saved with the game).
+    """
+
+    id: str
+    kind: str
+    pos: Vec2
+    zone: tuple[float, float, float, float]
+    compass: tuple[Facing, Facing, Facing, Facing]
+    data: dict = field(default_factory=dict)
+    state: dict = field(default_factory=dict)
+
+    def contains(self, p: Vec2) -> bool:
+        """True if ``p`` lies inside the zone."""
+        x0, y0, x1, y1 = self.zone
+        return x0 <= p.x <= x1 and y0 <= p.y <= y1
+
+    def local(self, camera: Facing) -> int:
+        """``camera`` as a local direction (0-3, N E S W)."""
+        return self.compass.index(camera)
+
+    def offset(self, p: Vec2, local_axis: int = 1) -> float:
+        """How far ``p`` lies from the action along local direction
+        ``local_axis`` (default east), in map units, signed."""
+        return (p - self.pos).dot(self.compass[local_axis].vector) / STEP
+
+    def point(self, along: float, local_axis: int = 1) -> Vec2:
+        """The point ``along`` map units from the action in local
+        direction ``local_axis``."""
+        return self.pos + self.compass[local_axis].vector * (along * STEP)
 
 
 @dataclass(frozen=True)
@@ -211,9 +268,14 @@ class Creature:
     hunts: bool = False
     home: str = ""
     warned: bool = False        # the hero was warned of this approach
+    # The Forest of Cern's Sidhe: touching a hero who carries an item
+    # tagged ``leads["charm"]``, it walks off to ``leads["to"]`` and starts
+    # again at ``leads["restart"]`` (0x83E9, 0x8414).
+    leads: dict | None = None
+    leading: bool = False
     daunted_for: float = 0.0
     cooldown: float = 0.0       # time until it may strike again
-    anim_t: float = 0.0         # walking animation clock
+    stride: float = 0.0         # map units walked; drives the walking animation
 
     @property
     def present(self) -> bool:
@@ -261,10 +323,23 @@ class Hero:
     shade: float = FULL_SHADE
     autorun: bool = False
     walking: bool = False
-    anim_t: float = 0.0                    # walking animation clock
+    stride: float = 0.0                    # map units walked; drives the walking animation
     thrust_t: float = 0.0                  # >0 while a thrust animates
     rating: float = 1000.0                 # grows with victories (rated combat)
     victories: int = 0
+    trap: int = 0                          # the original's $E003: see systems.traps
+    dead_for: float = 0.0                  # seconds until a dead hero reforms
+
+    @property
+    def busy(self) -> bool:
+        """True while caught in a trap or dead: the player has no control
+        (except walking on for the first moments of a trap)."""
+        return self.trap >= TRAPPED or self.dead_for > 0
+
+    @property
+    def walking_on(self) -> bool:
+        """True in the first loops of a trap, when he may only walk on."""
+        return TRAPPED <= self.trap < TRAP_DROP
 
     @property
     def screen_dir(self) -> int:
@@ -298,6 +373,21 @@ class World:
     anchors: list[Anchor] = field(default_factory=list)
     banished: set[str] = field(default_factory=set)
     scenery: list[Scenery] = field(default_factory=list)
+    actions: list[Action] = field(default_factory=list)
+    texts: dict[str, str] = field(default_factory=dict)      # the original's messages
+    combine: tuple[int, str] | None = None   # two of bitmap [0] make item [1] (0x7E28)
+    oracle_area: str = ""                    # where oracle objects speak when dropped
+    # The drop the action code waits for (the original's $E007-$E00B):
+    # an object bitmap (or WANT_ANY), what dropping it hands over, and
+    # what happened since.
+    wanted: int = 0
+    wanted_gift: str | None = None
+    wanted_matched: bool = False
+    dropped_other: bool = False
+    last_dropped: str | None = None
+    # Letters the Altar and the tablet have taken, by bitmap: (letter, offset).
+    stamps: dict[int, list[tuple[str, int]]] = field(default_factory=dict)
+    clock: float = 0.0                       # seconds played (the original's FRAMES / 50)
 
     @cached_property
     def paths(self) -> PathNetwork:
@@ -358,6 +448,26 @@ class World:
     def hero_invisible(self) -> bool:
         """True if the hero carries something that makes him invisible."""
         return any(i.invisible for i in self.carried())
+
+    def carried_tags(self) -> frozenset[str]:
+        """Every tag of everything carried (the original ORs attributes, $DFCE)."""
+        return frozenset(t for i in self.carried() for t in i.tags)
+
+    def selected_item(self) -> Item | None:
+        """The item in the selected pocket."""
+        item_id = self.hero.selected_item()
+        return self.items[item_id] if item_id else None
+
+    def hero_cloaked(self) -> bool:
+        """True while the selected item cloaks him (the torc) and nothing
+        carried is conspicuous (0x809A): the Nathair ignores him and he is
+        drawn as an empty outline."""
+        sel = self.selected_item()
+        return bool(sel and "cloak" in sel.tags and "conspicuous" not in self.carried_tags())
+
+    def hero_sees_hidden(self) -> bool:
+        """True if he carries something that shows invisible doors (0x7360)."""
+        return "seer" in self.carried_tags()
 
     def door_at(self, p: Vec2, eps: float = 1e-3) -> list[Door]:
         """Doors whose doorway is at ``p``."""

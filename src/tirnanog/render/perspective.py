@@ -128,7 +128,7 @@ class PerspectiveRenderer:
                 sprite_at(item.pos, item.sprite, bias=-0.01)
         for c in world.creatures.values():
             if c.present:
-                frame = self.sprites.anim_frame(c.sprite, "walk", c.anim_t)
+                frame = self.sprites.anim_frame(c.sprite, "walk", c.stride)
                 sprite_at(c.pos, c.sprite, frame, flip=(c.heading == cam.left), bias=-0.02)
         anim, t = hero_animation(world)
         frame = self.sprites.anim_frame("hero", anim, t)

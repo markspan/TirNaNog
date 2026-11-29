@@ -75,7 +75,7 @@ def test_guard_blocks_until_protected():
     assert s.world.hero.pos.x < 4
     s.world.hero.pos = Vec2(-2, 0)
     s.handle(Action.PICK_UP)
-    s.step(5.0, InputState(held={Action.WALK_RIGHT}))
+    s.step(8.0, InputState(held={Action.WALK_RIGHT}))     # 12.5 units at 1.5625/s
     assert s.world.hero.pos.x == 10
 
 
