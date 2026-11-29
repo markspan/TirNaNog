@@ -9,9 +9,11 @@ docs/reverse-engineering.md, "The screen"):
 * interiors and caves: the area's sky and ground colours, with a ragged
   edge between them.
 
-Animation (0x7BDF, once per frame, open land only): looking east or west
-the clouds drift 1 pixel per frame; looking north the birds flap every
-other frame; looking south the volcano smokes. Walking scrolls the grass
+Animation (0x7BDF, called once per game loop from the main loop at
+0xF50D, so 12.5 times a second; open land only): looking east or west
+the clouds drift 1 pixel a loop; looking north the birds change wings
+every other loop; looking south the volcano's smoke takes the next of
+its 4 pictures every loop. Walking scrolls the grass
 edge 1 pixel per map unit, slower than the stage's 4 (parallax); indoors
 the edge scrolls with the stage. A full redraw (turning, entering an area)
 puts every layer back to its start.
@@ -36,6 +38,10 @@ HORIZON_ROW = 24            # pixel row of the horizon picture (32 behind the vo
 CLOUD_ROW = 8
 OPEN_LAND_GROUND = 0x30     # attribute of the rows below the sky on open land
 
+TV_FRAMES_PER_SECOND = 50   # the original's FRAMES counter, which the world clock follows
+TV_FRAMES_PER_LOOP = 4      # one game loop, and one animation step, every 4 TV frames
+BIRD_LOOPS = 2              # loops per bird picture (0x7C2A: every other call)
+
 MAP_UNITS = 8.0             # map units per world unit
 STAGE_PX = 32.0             # stage pixels per world unit
 
@@ -45,21 +51,25 @@ class Backdrop:
 
     def __init__(self) -> None:
         """Start with every layer at its first position."""
-        self.frame = 0
+        self.frame = 0                      # game loops so far
         self._view: tuple | None = None     # (camera, area) of the last full redraw
         self._along0 = 0.0                  # hero's position along the view then
         self._clouds = 0                    # cloud scroll in pixels
         self.walked = 0.0                   # world units walked since then
 
-    def update(self, camera: Facing, area: str | None, along: float) -> None:
-        """Advance the animation by one frame. ``along`` is the hero's
+    def update(self, camera: Facing, area: str | None, along: float, clock: float) -> None:
+        """Bring the animation up to ``clock`` (seconds of game time, see
+        :attr:`~tirnanog.world.model.World.clock`): one step per game loop,
+        however often the screen is drawn. ``along`` is the hero's
         position along the screen's left-right axis."""
-        self.frame += 1
+        loop = int(clock * TV_FRAMES_PER_SECOND) // TV_FRAMES_PER_LOOP
+        steps = max(0, loop - self.frame)
+        self.frame = loop
         view = (camera, area)
         if view != self._view:
             self._view, self._along0, self._clouds = view, along, 0
         elif camera in (Facing.EAST, Facing.WEST):
-            self._clouds += -1 if camera == Facing.EAST else 1
+            self._clouds += steps * (-1 if camera == Facing.EAST else 1)
         self.walked = along - self._along0
 
     def draw(self, layer: InkLayer, style: dict, camera: Facing, rows: int) -> list[int]:
@@ -77,12 +87,12 @@ class Backdrop:
         horizon, y = HORIZONS + c, HORIZON_ROW
         if horizon == VOLCANO_HORIZON:
             layer.bitmap(VOLCANO, 128, 24)
-            layer.bitmap(SMOKE + (self.frame // 2) % 4, 128, 0)
+            layer.bitmap(SMOKE + self.frame % 4, 128, 0)
             y = 32
         layer.bitmap(horizon, 0, y)
         if horizon == NORTH_HORIZON:
             layer.bitmap(TOWER, 64, 16)
-            layer.bitmap(BIRDS + (self.frame // 2) % 2, 96, 16)
+            layer.bitmap(BIRDS + (self.frame // BIRD_LOOPS) % 2, 96, 16)
         if c & 1:                                   # east or west
             layer.strip(CLOUDS, self._clouds, CLOUD_ROW)
         return attrs

@@ -33,7 +33,8 @@ def snapshot(world: World) -> dict[str, Any]:
         "hero": {"pos": _pos(h.pos), "camera": h.camera.name, "heading": h.heading.name,
                  "pockets": list(h.pockets), "selected": h.selected, "shade": h.shade,
                  "rating": h.rating, "victories": h.victories, "trap": h.trap,
-                 "dead_for": h.dead_for},
+                 "dead_for": h.dead_for, "entering": h.entering,
+                 "vanished_for": h.vanished_for},
         "items": {i.id: {"pos": _pos(i.pos), "holder": i.holder} for i in world.items.values()},
         "creatures": {c.id: {"pos": _pos(c.pos), "heading": c.heading.name,
                              "hostile": c.hostile, "wants": c.wants, "gives": c.gives,
@@ -59,6 +60,7 @@ def restore(world: World, data: dict[str, Any]) -> None:
     h.pockets, h.selected, h.shade = list(hd["pockets"]), hd["selected"], hd["shade"]
     h.rating, h.victories = hd["rating"], hd["victories"]
     h.trap, h.dead_for = hd["trap"], hd["dead_for"]
+    h.entering, h.vanished_for = hd.get("entering"), hd.get("vanished_for", 0.0)
     for iid, d in data["items"].items():
         item = world.items[iid]
         item.pos = Vec2.from_seq(d["pos"]) if d["pos"] else None

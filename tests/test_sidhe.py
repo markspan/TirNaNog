@@ -143,3 +143,21 @@ def test_the_forest_sidhe_leads_a_hero_with_the_harp_instead_of_killing_him():
             break
     assert not sidhe.leading and sidhe.pos == Vec2(-5, 8)  # led to its spot, starts again
     assert "YOUR SHADE FADES... AND REFORMS AT THE GATEWAY" not in said
+
+
+def test_sidhe_roams_its_area_while_the_hero_lies_dead():
+    sim, said = make()
+    sidhe = sim.world.creatures["s"]
+    sim.world.hero.pos = Vec2(5, 8)
+    run(sim, 40, until="YOUR SHADE FADES... AND REFORMS AT THE GATEWAY", said=said)
+    remains = sim.world.hero.pos
+    seen, turns, last = set(), 0, sidhe.heading
+    for _ in range(int(DEFAULT.respawn_time / 0.02) - 5):
+        sim.sidhe.update(0.02)
+        sim.combat.update(0.02)
+        seen.add((round(sidhe.pos.x), round(sidhe.pos.y)))
+        turns += sidhe.heading != last
+        last = sidhe.heading
+    assert sim.world.hero.pos == remains                # still lying there
+    assert len(seen) >= 4 and turns < 8                 # walking about, not jittering
+    assert sidhe.pos.distance(remains) > 1

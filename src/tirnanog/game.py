@@ -58,7 +58,7 @@ class Simulation:
         self.inventory = InventorySystem(world, self.bus, settings)
         self.movement = MovementSystem(world, self.bus, settings)
         self.ai = CreatureAI(world, self.rng, settings)
-        self.sidhe = SidheSystem(world, self.bus, settings)
+        self.sidhe = SidheSystem(world, self.bus, settings, self.rng)
         self.combat = CombatSystem(world, self.bus, self.inventory, self.rng,
                                    MODELS[combat](settings.elo), settings)
         self.rules = RuleSystem(world, self.bus, settings)

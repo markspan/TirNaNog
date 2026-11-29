@@ -12,8 +12,10 @@ from functools import cached_property
 from ..geometry import STEP, Facing, Vec2
 from .paths import PathNetwork, Segment
 
-DOOR_DEPTH = 0.6
-"""Length of the stub road a door adds; walking to its end goes through."""
+DOOR_DEPTH = 7 / 8
+"""Length of the stub road a door adds: room for the at most 7 steps (half
+a stride) the hero walks on once he has found the door
+(see :mod:`tirnanog.systems.movement`)."""
 
 FULL_SHADE = 1.0
 """The hero's shade (life) when unharmed."""
@@ -329,12 +331,15 @@ class Hero:
     victories: int = 0
     trap: int = 0                          # the original's $E003: see systems.traps
     dead_for: float = 0.0                  # seconds until a dead hero reforms
+    entering: str | None = None            # door he is going through ($E004 set)
+    vanished_for: float = 0.0              # seconds he is not drawn before going through
 
     @property
     def busy(self) -> bool:
-        """True while caught in a trap or dead: the player has no control
-        (except walking on for the first moments of a trap)."""
-        return self.trap >= TRAPPED or self.dead_for > 0
+        """True while caught in a trap, dead or going through a door: the
+        player has no control (except walking on for the first moments of
+        a trap)."""
+        return self.trap >= TRAPPED or self.dead_for > 0 or self.entering is not None
 
     @property
     def walking_on(self) -> bool:

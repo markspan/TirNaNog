@@ -9,6 +9,17 @@ Rules from the original:
   then walking into it; on the other side you keep walking the same way
   on screen (0x8B02).
 
+Going through a door works as in the original. The hero's step test
+(0x669A) looks 8 map units (``DOOR_REACH``) ahead; when that is off his
+road and a door lies ahead within reach (0x89E0), the door is found
+($E004 = 1). From then on he walks on by himself, whatever the keys,
+until his stride is at frame 1 or 8 (the end of a half stride, at most 7
+steps); he vanishes for one game loop and is through (0x6812, 0x8A93).
+
+A walk starts, or turns round, at walk frame 6 or 13 (0x6783: the frame
+4 or 11 last passed, saved at 0x678D, plus 2), so a hero who sets off
+from a doorway is through after 3 steps, as in the original.
+
 Movement is continuous, so hitting a junction exactly by hand is
 impossible. Rotating therefore snaps the hero onto a node within
 ``HeroRules.junction_snap``, which makes turning feel natural.
@@ -19,8 +30,28 @@ from __future__ import annotations
 from ..config import DEFAULT, Settings
 from ..events import AreaEntered, DoorEntered, EventBus, Message, Sound
 from ..geometry import STEP, Facing
-from ..world.model import Door, World
+from ..world.model import DOOR_DEPTH, Door, World
 from ..world.paths import EPS
+
+DOOR_REACH = 1.0        # world units: the step test looks 8 map units ahead (0x669A)
+HALF_STRIDE = 7         # walk frames 1 and 8 end a half stride (0x681E)
+STRIDE = 14             # walk frames 1..14
+SAVED_FRAMES = (3, 10)  # frames 4 and 11 (as stride indexes), saved while walking (0x678D)
+RESUME_GAP = 2          # a walk resumes 2 frames after the saved one (0x6783)
+STRIDE_EPS = 1e-3       # walk frames: tolerance for the stride's rounding errors
+
+
+def resumed_stride(stride: float) -> float:
+    """The stride a walk starts or turns round with: one step short of
+    frame 6 or 13, whichever follows the frame 4 or 11 last passed, so the
+    first step shows it."""
+    stride += STRIDE_EPS                        # 76.99999 is frame 8, not 7
+    base = stride // STRIDE * STRIDE
+    index = int(stride - base)
+    saved = SAVED_FRAMES[0] if SAVED_FRAMES[0] <= index < SAVED_FRAMES[1] else SAVED_FRAMES[1]
+    if index < SAVED_FRAMES[0]:
+        base -= STRIDE                          # frame 11 was in the previous stride
+    return base + saved + RESUME_GAP - 1
 
 
 class MovementSystem:
@@ -31,6 +62,7 @@ class MovementSystem:
         self.world = world
         self.bus = bus
         self.hero_rules = settings.hero
+        self.loop_time = settings.loop_time
         self.guard_gap = settings.creatures.guard_gap
         self._last_bump: str | None = None      # last door or guard we told about
         self._area: str | None = None
@@ -54,6 +86,9 @@ class MovementSystem:
         """Walk the hero. ``screen_dir`` is -1 (left), 0 (stand) or +1 (right)."""
         hero = self.world.hero
         self._note_area()
+        if hero.entering is not None:
+            self._go_through(dt)
+            return
         if hero.walking_on and screen_dir:
             screen_dir = hero.screen_dir             # only on the way he was going
         elif hero.busy:
@@ -64,6 +99,8 @@ class MovementSystem:
             hero.walking = False
             return
         direction = hero.camera.right if screen_dir > 0 else hero.camera.left
+        if not hero.walking or direction != hero.heading:
+            hero.stride = resumed_stride(hero.stride)
         hero.heading = direction
         budget = min(self.hero_rules.speed * dt, self._guard_limit(direction))
         new_pos, moved = self.world.paths.step(hero.pos, direction, budget)
@@ -72,7 +109,7 @@ class MovementSystem:
             hero.pos = new_pos
             hero.stride += moved / STEP
             self._last_bump = None
-            self._check_door_entry(direction)
+            self._find_door(direction)
         else:
             self._bump_locked_door(direction)
 
@@ -106,15 +143,44 @@ class MovementSystem:
         return limit
 
     # ----------------------------------------------------------- doors
-    def _check_door_entry(self, direction: Facing) -> None:
-        """Go through a door if the hero just reached the end of its stub."""
+    def _find_door(self, direction: Facing) -> None:
+        """Start going through an open door ahead within ``DOOR_REACH``
+        (or one whose stub he is already on)."""
         hero = self.world.hero
+        v = direction.vector
         for door in self.world.doors.values():
-            if (not door.locked and door.direction == direction
-                    and hero.pos.distance(door.end) < 1e-3):
+            if door.locked or door.direction != direction:
+                continue
+            rel = door.pos - hero.pos
+            ahead = rel.dot(v)
+            if (rel - v * ahead).length() < EPS and -DOOR_DEPTH - EPS <= ahead < DOOR_REACH - EPS:
+                hero.entering = door.id
+                return
+
+    def _go_through(self, dt: float) -> None:
+        """Walk on to the end of the half stride, vanish for a game loop,
+        then arrive on the other side."""
+        hero = self.world.hero
+        door = self.world.doors[hero.entering]
+        if hero.vanished_for > 0:
+            hero.vanished_for -= dt
+            if hero.vanished_for <= EPS:
+                hero.entering, hero.vanished_for = None, 0.0
                 self._arrive(door)
                 self.bus.publish(DoorEntered(door.id))
-                return
+            return
+        end = -(-(hero.stride - STRIDE_EPS) // HALF_STRIDE) * HALF_STRIDE   # next frame 1 or 8
+        budget = min(self.hero_rules.speed * dt, max(0.0, end - hero.stride) * STEP)
+        moved = 0.0
+        if end - hero.stride > STRIDE_EPS:
+            hero.pos, moved = self.world.paths.step(hero.pos, door.direction, budget)
+            hero.stride += moved / STEP
+        hero.walking = moved > EPS
+        if end - hero.stride <= STRIDE_EPS or moved < budget - EPS:
+            if end - hero.stride <= STRIDE_EPS:
+                hero.stride = end
+            hero.walking = False
+            hero.vanished_for = self.loop_time
 
     def _arrive(self, door: Door) -> None:
         """Place the hero beyond ``door``, still walking the same way on

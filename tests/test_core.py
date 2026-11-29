@@ -51,6 +51,18 @@ def route(s: Simulation, *points: tuple[float, float]) -> None:
         walk_to(s, Vec2(*p))
 
 
+def through(s: Simulation, key: Action, limit: float = 3.0) -> None:
+    """Walk ``key`` until the hero has gone through a door."""
+    hero, t, found = s.world.hero, 0.0, False
+    while t < limit:
+        s.step(0.02, InputState(held={key}))
+        t += 0.02
+        found = found or hero.entering is not None
+        if found and hero.entering is None:
+            return
+    raise AssertionError(f"no door gone through, at {hero.pos}")
+
+
 # ------------------------------------------------------------------ geometry
 def test_facing_rotation_and_right():
     assert Facing.NORTH.right is Facing.EAST
@@ -100,6 +112,36 @@ def test_rotation_snaps_to_junction_and_turns():
     assert s.world.hero.pos.x == 10 and s.world.hero.pos.y > 0
 
 
+def test_a_door_is_found_a_unit_ahead_and_gone_through_after_half_a_stride():
+    s = sim()
+    w, hero = s.world, s.world.hero
+    door = w.doors["hut_out"]                            # at (100, 0), leading west
+    hero.pos, hero.camera, hero.heading = Vec2(101, 0), Facing.NORTH, Facing.WEST
+    s.step(0.02, InputState(held={Action.WALK_LEFT}))
+    assert hero.entering == door.id                      # found within a unit
+    s.step(0.02, InputState())                           # keys no longer matter
+    assert hero.walking and hero.pos.x < 101
+    for _ in range(40):
+        s.step(0.02, InputState())
+        if hero.vanished_for > 0:
+            break
+    assert hero.stride % 7 == 0 and hero.pos.x > door.pos.x
+    s.step(DEFAULT.loop_time, InputState())
+    assert hero.pos == door.target and hero.entering is None
+
+
+def test_a_hero_setting_off_from_a_doorway_is_through_after_three_steps():
+    s = sim()
+    hero = s.world.hero
+    door = s.world.doors["hut_in"]                       # at (5, 0), leading north
+    hero.pos, hero.camera, hero.heading, hero.stride = door.pos, Facing.WEST, Facing.EAST, 2.6
+    for _ in range(40):
+        s.step(0.02, InputState(held={Action.WALK_RIGHT}))
+        if hero.vanished_for > 0:
+            break
+    assert hero.pos == door.pos + Facing.NORTH.vector * (3 / 8)
+
+
 def test_locked_door_needs_key():
     s = sim()
     route(s, (10, 0), (10, -12), (20, -12))
@@ -126,22 +168,22 @@ def test_complete_seal_quest_scripted():
     take()                                                       # seal 3
     route(s, (-10, 0), (5, 0))
     s.world.hero.camera = Facing.WEST                            # door to the N is on screen-right
-    s.step(1.0, InputState(held={Action.WALK_RIGHT}))            # enter hut
+    through(s, Action.WALK_RIGHT)                                # enter hut
     assert w.hero.pos == Vec2(100, 0)
     route(s, (111, 0)); take()                                   # seal 2
-    route(s, (100, 0))
-    s.step(1.0, InputState(held={Action.WALK_LEFT}))             # leave hut
+    route(s, (101, 0))                                           # a unit short of the door
+    through(s, Action.WALK_LEFT)                                 # leave hut
     assert w.hero.pos == Vec2(5, 0)
     assert "iron_key" in w.hero.pockets
     route(s, (10, 0), (10, -12), (20, -12))
     w.hero.camera = Facing.NORTH                                 # vault door is screen-right
     s.step(0.1, InputState(held={Action.WALK_RIGHT}))            # unlock
-    s.step(1.0, InputState(held={Action.WALK_RIGHT}))            # enter vault
+    through(s, Action.WALK_RIGHT)                                # enter vault
     assert w.hero.pos == Vec2(200, 0)
     assert len(w.hero.pockets) == 4
     drop_named("iron_key")                                       # pockets are full
     route(s, (205, 0)); take()                                   # seal 4
-    route(s, (200, 0)); w.hero.camera = Facing.NORTH; s.step(1.0, InputState(held={Action.WALK_LEFT}))
+    route(s, (201, 0)); w.hero.camera = Facing.NORTH; through(s, Action.WALK_LEFT)
     route(s, (10, -12), (10, 0), (0, 0))
     for sid in [p for p in list(w.hero.pockets) if "seal" in w.items[p].tags]:
         drop_named(sid)

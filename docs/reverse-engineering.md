@@ -98,6 +98,16 @@ then 12-byte exit records; a 0 first byte ends the list.
   passage name list 1 (the Axe).
 * Arriving through a door you stand off the road in front of it (the game
   has no path there) and walk out onto the road.
+* Going through (checked under emulation): the step test (0x669A) looks
+  8 map units ahead; when that is off the hero's path, 0x89E0 looks for a
+  registered exit from his position to 12 half units ahead (0x8A1F) and
+  sets $E004 = 1. He then walks on by himself until his walk frame is 1
+  or 8 (0x681E, at most 7 steps), is not drawn for one loop ($E004 = 2)
+  and goes through (0x6837 -> 0x8A93). At the Altar's east door he finds
+  it 7 units before the road's end and vanishes 2 units before it.
+  A walk starts or turns round at frame 6 or 13 (0x6783: the frame 4 or
+  11 last passed, saved by 0x678D, plus 2), so setting off from a doorway
+  the hero is through after 3 steps (the Central Plain cave: v 34 to 37).
 * Cave objects: slot = (+6 ? 0xEF55 : area slot) + 2 * byte 9.
 * Passages are a single road of 196, 140 or 222 units (types 2, 3, 4).
 * Tir Falamh (index 17) is special-cased on entry (0x8AC2): its exit is
@@ -166,10 +176,12 @@ along the road is 4 pixels; there is no perspective.
 * Sound: every beep is the ROM BEEPER (0x03B5, HL pitch, DE cycles).
   DisplayWarning (0x89AF, e.g. "sidhe!") beeps HL 0x2BC, DE 5 (about
   600 Hz, 8 ms); pick-up HL 0x320, drop HL 0x190, both DE 5.
-* Animation (0x7BDF, every frame, open land only): facing east/west the
-  cloud strip at y=8 rotates 1 px per frame (left facing east); facing
-  north the birds alternate DE/DF at (96, 16) every other frame; facing
-  south the volcano smoke cycles D7-DA at (128, 0). Walking (0x5ECF)
+* Animation (0x7BDF, called once per game loop from the main loop at
+  0xF50D, so every 4 TV frames; open land only): facing east/west the
+  cloud strip at y=8 rotates 1 px a loop (left facing east); facing
+  north the birds alternate DE/DF at (96, 16) every other loop (a flag
+  at 0x7BDC flips each call); facing south the volcano smoke cycles
+  D7-DA at (128, 0), one a loop. Walking (0x5ECF)
   rotates the stage 4 px per map unit, the grass edge at y=48 by 1 px
   (parallax), indoors the ragged edge by 4 px. A full redraw (turning,
   new area) resets every layer.

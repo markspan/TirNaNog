@@ -17,7 +17,9 @@ hero is in its area, and it never leaves that area:
 * closer than 6 units on both axes, it kills the hero (0x83D8): he drops
   everything and starts again at the gateway. This publishes
   :class:`~tirnanog.events.HeroCaught`; the combat system does the rest;
-* while the hero is caught or dead it only walks (0x835A);
+* while the hero is caught it only walks (0x835A); while he lies dead it
+  roams its area: on along the road, a random way at each crossing (never
+  back unless it must), instead of standing over his remains;
 * a Sidhe with ``leads`` (the Forest of Cern's) that touches a hero
   carrying an item tagged ``leads["charm"]`` (the Harp) leaves him be and
   walks off to ``leads["to"]``, then starts again at ``leads["restart"]``
@@ -27,6 +29,8 @@ The distances, times and power are parameters (:class:`~tirnanog.config.SidheRul
 """
 
 from __future__ import annotations
+
+import random
 
 from ..config import DEFAULT, Settings
 from ..events import EventBus, HeroCaught, Message, SidheWarning, Sound
@@ -39,10 +43,13 @@ from ..world.routing import RoadRouter
 class SidheSystem:
     """Moves the Sidhe and applies their warning, vanishing and killing."""
 
-    def __init__(self, world: World, bus: EventBus, settings: Settings = DEFAULT) -> None:
-        """Apply ``settings.sidhe`` to the Sidhe of ``world``."""
+    def __init__(self, world: World, bus: EventBus, settings: Settings = DEFAULT,
+                 rng: random.Random | None = None) -> None:
+        """Apply ``settings.sidhe`` to the Sidhe of ``world``; ``rng``
+        picks the ways a roaming Sidhe takes."""
         self.world = world
         self.bus = bus
+        self.rng = rng or random.Random(0)
         self.rules = settings.sidhe
         self.speed = settings.sidhe_speed
         self.router = RoadRouter(world.region_name)
@@ -57,6 +64,9 @@ class SidheSystem:
             c.daunted_for = max(0.0, c.daunted_for - dt)
             if not c.present or c.home != hero_area:
                 c.warned = False        # the warning is reset on entering an area
+                continue
+            if self.world.hero.dead_for > 0 and not c.leading:
+                self._roam(c, dt)
                 continue
             target = Vec2.from_seq(c.leads["to"]) if c.leading else self.world.hero.pos
             self._walk(c, dt, target)
@@ -139,6 +149,31 @@ class SidheSystem:
                 self._choose_way(c, target)
                 if moved <= EPS and net.travel_limit(c.pos, c.heading) <= EPS:
                     break
+
+    def _roam(self, c: Creature, dt: float) -> None:
+        """Walk on for ``dt`` seconds, taking a random way at each node."""
+        net = self.world.paths
+        if net.travel_limit(c.pos, c.heading) <= EPS:
+            self._roam_way(c)
+        distance = self._speed(c) * dt
+        while distance > EPS:
+            c.pos, moved = net.step(c.pos, c.heading, distance, stop_at_nodes=True)
+            distance -= moved
+            c.stride += moved / STEP
+            if c.pos in net.nodes or moved <= EPS:
+                self._roam_way(c)
+                if moved <= EPS and net.travel_limit(c.pos, c.heading) <= EPS:
+                    break
+
+    def _roam_way(self, c: Creature) -> None:
+        """A random way on from here within the Sidhe's area, not into a
+        doorway and not back unless there is no other."""
+        doors = {d.direction for d in self.world.door_at(c.pos)}
+        ways = [d for d, m, _ in self.world.paths.exits_with_next_nodes(c.pos)
+                if d not in doors and self.world.region_name(m) == c.home]
+        onward = [d for d in ways if d != c.heading.opposite] or ways
+        if onward:
+            c.heading = self.rng.choice(sorted(onward))
 
     def _straight(self, c: Creature, target: Vec2) -> Facing | None:
         """The way to ``target`` if it lies on ``c``'s road with nothing
