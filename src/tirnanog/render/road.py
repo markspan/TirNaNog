@@ -24,6 +24,7 @@ from dataclasses import dataclass
 
 import pygame
 
+from ..geometry import Facing
 from ..world.paths import PathNetwork
 from .bitmaps import InkLayer
 from .stageview import PX, STAGE_Y, StageView
@@ -56,10 +57,14 @@ class RoadPainter:
     def __init__(self, layer: InkLayer) -> None:
         """Draw onto ``layer``."""
         self.layer = layer
+        self.rot = 0                            # the area's turn, set by draw()
 
-    def draw(self, net: PathNetwork, hero_pos, view: StageView) -> None:
+    def draw(self, net: PathNetwork, hero_pos, view: StageView, rot: int = 0) -> None:
         """Draw the road through ``hero_pos`` and the side roads seen from
-        it, as the camera of ``view`` sees them."""
+        it, as the camera of ``view`` sees them; ``rot`` is how the area's
+        own frame is turned (its region style), which sets where the edge
+        tiles start."""
+        self.rot = rot
         horizontal = abs(view.right.x) > 0.5
         span = net.interval_at(hero_pos, horizontal)
         sign = view.right.x + view.right.y          # +1 if screen-right is up the axis
@@ -105,7 +110,7 @@ class RoadPainter:
             return
         half_gap = self._half_width(wedge)
         x0, x1 = max(view.x(lo), -TILE), min(view.x(hi), layer.width + TILE)
-        phase = view.x(self._tile_origin(view)) % TILE
+        phase = view.x(self._tile_origin(view, self.rot)) % TILE
         x = x0 - ((x0 - phase) % TILE)
         y = STAGE_Y + row
         with self._clip(x0, x1, y, 8):
@@ -134,16 +139,20 @@ class RoadPainter:
 
     # ------------------------------------------------------------ helpers
     @staticmethod
-    def _tile_origin(view: StageView) -> float:
+    def _tile_origin(view: StageView, rot: int) -> float:
         """A position along the road where an edge tile starts.
 
-        The original picks the tile half from its area-local map
-        coordinate (0x715D), and its areas are turned on the big map. In
-        engine coordinates that works out the same in every area: a tile
-        starts every half unit when screen-right points east or north,
-        and a quarter unit later when it points west or south (checked
-        against the emulator for all four cameras)."""
-        return 0.0 if view.right.x + view.right.y > 0 else TILE_SHIFT
+        The original picks the tile half from the area-local coordinate
+        along the road (0x715D): a tile starts on an even half value when
+        screen-right points the way that coordinate grows (local east or
+        south), on an odd one when it points the other way. The map keeps
+        that parity (areas are turned with 254 - u and placed 256 apart),
+        so in engine units a tile starts on a multiple of half a unit, or
+        a quarter unit later. ``rot`` turns local directions into true
+        ones (checked against the emulator in Central Plain, rot 0, and
+        Lon Liath, rot 1, for all four cameras)."""
+        local = (int(view.camera.right) - rot) & 3
+        return 0.0 if local in (Facing.EAST, Facing.SOUTH) else TILE_SHIFT
 
     def _half_width(self, index: int) -> float:
         """Half the width of bitmap ``index``, in world units."""

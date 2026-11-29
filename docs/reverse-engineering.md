@@ -46,7 +46,12 @@ Every format below was checked against the data by `tools/extract_world.py`.
   positions stored as half values (0..255; one step is 8 units). The hero
   is at ($DFC5, $DFC3) = (u, v) in full units.
 * True compass = local + rot. Rotating the local frame clockwise by `rot`
-  quarter turns lets one road table serve several areas.
+  quarter turns lets one road table serve several areas. The turn flips a
+  coordinate as 254 - u (half values), not 255 - u: walking north out of
+  Central Plain (rot 0) at u = 154 full units arrives in Lon Liath (rot 1)
+  at v = 354, the line of its road. The flip keeps the parity of the
+  coordinates, so the road edge tiles (0x715D) start on an even half
+  value when screen-right points the way the local coordinate grows.
 * Neighbour on local side k lies in true direction (k + rot) & 3; 0 = none.
   The overworld is a 3 x 3 grid around Central Plain (index 1, rot 0):
   Badhelm, Lon Liath, Stormbase / Plain of Lies, Central Plain, Tir Clachan /
@@ -62,8 +67,10 @@ Every format below was checked against the data by `tools/extract_world.py`.
 0xFF ends the table. Filter 0 = every area using the table, otherwise only
 that area index. Values are half units. In the table at +4 the axis is `v`
 (east-west roads), in the one at +6 it is `u`. Self-check: all 24 road ends
-on inner area borders meet a road in the neighbouring area; the other seven
-axis/rotation conventions get at most 12 of 24.
+on inner area borders meet a road in the neighbouring area exactly; the
+other seven axis/rotation conventions get at most 12 of 24, and flipping
+with 255 - u leaves the roads of areas turned once or twice half a value
+off their neighbours'.
 
 ## Doors and caves (confirmed)
 

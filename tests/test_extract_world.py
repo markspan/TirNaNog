@@ -10,7 +10,7 @@ import pytest
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 from tirnanog.original.checks import border_check as check  # noqa: E402
-from tirnanog.original.frames import Frame, edge, grid_layout, snap  # noqa: E402
+from tirnanog.original.frames import Frame, grid_layout, snap  # noqa: E402
 from tirnanog.original.records import Area, Road  # noqa: E402
 
 TAP = os.environ.get("TNN_TAP")
@@ -51,7 +51,15 @@ def test_snap_pulls_door_onto_nearest_road():
     area = Area(0, ew=[Road(50, 50, 98)], ns=[Road(120, 0, 40)])
     assert snap(area, 70, 46) == (70, 50, 4)
     assert snap(area, 124, 20) == (120, 20, 4)
-    assert edge(0) == -0.5 and edge(255) == 255.5 and edge(7) == 7
+
+
+def test_turned_areas_flip_about_127_and_border_roads_reach_the_border():
+    # The original turns u into 254 - u (Central Plain u 154 -> Lon Liath v 354).
+    f1 = Frame((0, 0), 1)
+    assert f1.raw(10, 77)[0] == 254 - 77
+    # A road of a turned area ending on the border reaches the square's edge.
+    (x0, y0), (x1, y1) = f1.road(100, 0, 40, east_west=True)
+    assert y0 == 255.5 / 4 and y1 == (254 - 40) / 4
 
 
 @pytest.mark.skipif(not TAP, reason="set TNN_TAP to your TIRNANOG.TAP to run")

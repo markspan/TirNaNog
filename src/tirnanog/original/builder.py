@@ -27,7 +27,7 @@ from collections import Counter
 
 from . import addresses as A
 from .checks import border_check
-from .frames import AREA_RAW, COMPASS, UNIT, Frame, edge, frames_for, snap
+from .frames import AREA_RAW, COMPASS, UNIT, Frame, frames_for, snap
 from .actions import (CAVE_KINDS, action_kinds, read_cave_quests, read_object_at,
                       read_stamps, read_texts, wight_ward)
 from .memory import Memory
@@ -120,7 +120,10 @@ class WorldBuilder:
 
     @staticmethod
     def rect(f: Frame, u0=0, v0=0, u1=255, v1=255) -> list[float]:
-        """The engine rectangle covering half values (u0, v0)-(u1, v1) of ``f``."""
+        """The engine rectangle covering half values (u0, v0)-(u1, v1) of
+        ``f``; the whole area is its square on the big map."""
+        if (u0, v0, u1, v1) == (0, 0, AREA_RAW - 1, AREA_RAW - 1):
+            return [round(c / UNIT, 3) for c in f.cell()]
         (x0, y0), (x1, y1) = f(u0 - 0.5, v0 - 0.5), f(u1 + 0.5, v1 + 0.5)
         return [min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)]
 
@@ -128,9 +131,8 @@ class WorldBuilder:
                    style: dict | None = None) -> list[float]:
         """A region covering half values (u0, v0)-(u1, v1) of frame ``f``;
         returns its rectangle."""
-        r = {"name": name.upper(), "rect": self.rect(f, u0, v0, u1, v1)}
-        if style:
-            r["style"] = style
+        r = {"name": name.upper(), "rect": self.rect(f, u0, v0, u1, v1),
+             "style": {**(style or {}), "rot": f.rot}}
         self.world["regions"].append(r)
         return r["rect"]
 
@@ -192,9 +194,9 @@ class WorldBuilder:
         for n, a in self.areas.items():
             f = self.frames[n]
             for axis, e1, e2 in a.ew:
-                self.world["paths"].append([f(edge(e1), axis), f(edge(e2), axis)])
+                self.world["paths"].append(f.road(axis, e1, e2, east_west=True))
             for axis, e1, e2 in a.ns:
-                self.world["paths"].append([f(axis, edge(e1)), f(axis, edge(e2))])
+                self.world["paths"].append(f.road(axis, e1, e2, east_west=False))
             self.add_items(read_objects(self.mem, a.objects_slot), f)
 
     # ------------------------------------------------------------ step 2

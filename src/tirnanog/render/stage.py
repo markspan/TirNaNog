@@ -63,7 +63,7 @@ class StageRenderer:
                              world.clock)
         attrs = self.backdrop.draw(self.layer, style, view.camera, PLAY_H // 8 + 1)
         self._scenery(world, region.name if region else None, view)
-        self.road.draw(world.roads, world.road_anchor(), view)
+        self.road.draw(world.roads, world.road_anchor(), view, style.get("rot", 0))
         self._objects(world, view)
         self._actions(world, view)
         self._creatures(world, view)
