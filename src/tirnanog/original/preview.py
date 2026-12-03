@@ -39,7 +39,10 @@ def render_png(world: dict, path: Path) -> None:
     for d in world["doors"]:
         cv2.circle(img, px(d["pos"]), 6, DOOR_LOCKED if d.get("locked") else DOOR_OPEN, 2)
     for i in world["items"]:
-        cv2.circle(img, px(i["pos"]), 4, OBJECT, -1)
-        cv2.putText(img, i["name"].lower(), (px(i["pos"])[0] + 5, px(i["pos"])[1] - 4),
-                    0, 0.35, OBJECT_TEXT, 1)
+        if "pos" not in i:
+            # Hidden until revealed (gifts, treasures, the torc): no place yet.
+            continue
+        p = px(i["pos"])
+        cv2.circle(img, p, 4, OBJECT, -1)
+        cv2.putText(img, i["name"].lower(), (p[0] + 5, p[1] - 4), 0, 0.35, OBJECT_TEXT, 1)
     cv2.imwrite(str(path), img)
