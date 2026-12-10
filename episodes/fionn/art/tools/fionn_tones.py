@@ -59,7 +59,9 @@ PARTS = sorted({p for k in KEYFRAMES.values() for p in k.values()})
 PART_ID = {p: i + 1 for i, p in enumerate(PARTS)}          # 0 = none
 
 
-def regions(rgb):
+def regions(rgb: np.ndarray) -> tuple[np.ndarray, np.ndarray, int, np.ndarray, np.ndarray]:
+    """Ink, silhouette and the closed regions inside the line art (count,
+    label image and stats, as :func:`cv2.connectedComponentsWithStats`)."""
     ink, sil = masks(rgb)
     inside = ((sil > 0) & (ink == 0)).astype(np.uint8)
     inside = cv2.erode(inside, np.ones((2, 2), np.uint8))   # same ids as regions0.png
@@ -104,14 +106,16 @@ def tone_frame(rgb, parts: np.ndarray, ink: np.ndarray, sil: np.ndarray):
     return tone, boundary
 
 
-def reduce(tone, boundary, x_centre):
+def reduce(tone: np.ndarray, boundary: np.ndarray, x_centre: float) -> np.ndarray:
+    """One frame at game size from its tones (0 outside, 1 paper, 2 solid
+    ink) and part boundaries, cropped around ``x_centre``."""
     s = FIGURE_H / (FEET - TOP)
     box_w = FRAME_W / s
-    x0 = int(round(x_centre - box_w / 2))
+    x0 = round(x_centre - box_w / 2)
 
     def crop(m):
         m = np.pad(m, ((0, 0), (200, 200)))
-        return m[TOP:FEET, x0 + 200:x0 + 200 + int(round(box_w))].astype(np.float32)
+        return m[TOP:FEET, x0 + 200:x0 + 200 + round(box_w)].astype(np.float32)
 
     size = (FRAME_W, FIGURE_H)
     solid = cv2.resize(crop(tone == 2), size, interpolation=cv2.INTER_AREA) > 0.45
@@ -127,6 +131,8 @@ def reduce(tone, boundary, x_centre):
 
 
 def convert_cycle(paths: list[str]) -> list[np.ndarray]:
+    """The walk cycle's drawing frames as game frames, parts carried from
+    frame to frame and every frame centred on the cycle's mean position."""
     rgbs = [cv2.imread(p)[..., ::-1] for p in paths]
     xs = [np.nonzero(masks(r)[0][TOP:FEET - 15])[1].mean() for r in rgbs]
     xc = float(np.mean(xs))

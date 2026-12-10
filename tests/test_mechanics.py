@@ -37,7 +37,8 @@ def test_elo_win_raises_next_win_probability():
 
 
 def test_upset_victory_gains_more_rating():
-    gain_vs = lambda r: 32 * (1 - elo_p(1000, r))
+    def gain_vs(r):
+        return 32 * (1 - elo_p(1000, r))
     assert gain_vs(1400) > gain_vs(800)
 
 

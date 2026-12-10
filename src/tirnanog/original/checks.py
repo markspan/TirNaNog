@@ -8,7 +8,7 @@ end at exactly the same point.
 
 from __future__ import annotations
 
-from typing import Mapping
+from collections.abc import Mapping
 
 from .frames import AREA_RAW, BORDER, UNIT, Frame
 from .records import Area
@@ -25,7 +25,7 @@ def border_check(areas: Mapping[int, Area], grid: Mapping[int, tuple[int, int]])
         for roads, east_west in ((areas[n].ew, True), (areas[n].ns, False)):
             for axis, e1, e2 in roads:
                 line = f.road(axis, e1, e2, east_west)
-                ends += [(n, tuple(p)) for e, p in zip((e1, e2), line) if e in BORDER]
+                ends += [(n, tuple(p)) for e, p in zip((e1, e2), line, strict=True) if e in BORDER]
     lo = (min(min(g) for g in grid.values()) * AREA_RAW + 1) / UNIT
     hi = ((max(max(g) for g in grid.values()) + 1) * AREA_RAW - 2) / UNIT
     matched = unmatched = 0

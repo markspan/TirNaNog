@@ -40,6 +40,7 @@ _N8 = [(-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)]
 
 
 def panels() -> list[np.ndarray]:
+    """The eight wolf panels of the drawing as greyscale, padded to one height."""
     g = cv2.cvtColor(cv2.imread(SRC), cv2.COLOR_BGR2GRAY)
     out = [g[YS[r] + 4:YS[r + 1] - 4, XS[c] + 4:XS[c + 1] - 4][:, :489]
            for r in range(4) for c in range(2)]
@@ -70,7 +71,7 @@ def endpoints(skel: np.ndarray):
     nb = cv2.filter2D(skel.astype(np.uint8), -1, np.ones((3, 3), np.float32)) - skel
     ys, xs = np.nonzero((skel > 0) & (nb == 1))
     out = []
-    for y, x in zip(ys, xs):
+    for y, x in zip(ys, xs, strict=True):
         # walk back a few pixels along the stroke to estimate its direction
         path, (cy, cx), prev = [(y, x)], (y, x), None
         for _ in range(8):
@@ -88,9 +89,10 @@ def endpoints(skel: np.ndarray):
     return out
 
 
-def join_gaps(skel: np.ndarray, join: int = None, extend: int = None) -> np.ndarray:
+def join_gaps(skel: np.ndarray, join: int | None = None, extend: int | None = None) -> np.ndarray:
+    """Connect stroke ends that face each other across a small gap
+    (``join``) and extend loose ends along their stroke (``extend``)."""
     join, extend = join or JOIN, extend or EXTEND
-    """Connect stroke ends that face each other across a small gap."""
     ends = endpoints(skel)
     pairs = []
     for i in range(len(ends)):
@@ -119,7 +121,7 @@ def join_gaps(skel: np.ndarray, join: int = None, extend: int = None) -> np.ndar
         if k in used or not u.any():
             continue
         for step in range(3, extend + 1):
-            px, py = int(round(x + u[0] * step)), int(round(y + u[1] * step))
+            px, py = round(x + u[0] * step), round(y + u[1] * step)
             if not (0 <= px < w and 0 <= py < h):
                 break
             if out[py, px] and step > 3:
@@ -129,6 +131,8 @@ def join_gaps(skel: np.ndarray, join: int = None, extend: int = None) -> np.ndar
 
 
 def silhouette(lines: np.ndarray) -> np.ndarray:
+    """Everything the line art encloses: not reachable from the panel's
+    edges without crossing a line."""
     wall = cv2.dilate(lines, np.ones((3, 3), np.uint8))
     h, w = wall.shape
     flood = wall.copy()
@@ -158,19 +162,21 @@ def grow_fill(lines: np.ndarray, target_area: float) -> np.ndarray:
     return sil
 
 
-def convert(dark: bool = False, data=None) -> list[np.ndarray]:
+def convert(dark: bool = False, data: list | None = None) -> list[np.ndarray]:
+    """The walk cycle at game size; ``dark`` coats the body in ink (Bran)
+    rather than paper (Sceolang). ``data`` reuses :func:`analyse` results."""
     data = data or [analyse(p) for p in panels()]
     median = float(np.median([sil.sum() for _, sil in data]))
     data = [(sk, sil if sil.sum() >= 0.95 * median else grow_fill(sk, 0.97 * median))
             for sk, sil in data]
     tops = [np.nonzero(sk.any(axis=1))[0].min() for sk, _ in data]
     bottoms = [np.nonzero(sk.any(axis=1))[0].max() for sk, _ in data]
-    tall = max(b - t for t, b in zip(tops, bottoms))
+    tall = max(b - t for t, b in zip(tops, bottoms, strict=True))
     s = FIGURE_H / tall
     frames = []
-    for (skel, sil), ground in zip(data, bottoms):
+    for (skel, sil), ground in zip(data, bottoms, strict=True):
         top = ground - tall
-        w = int(round(skel.shape[1] * s))
+        w = round(skel.shape[1] * s)
         # centrelines: map every source line pixel onto the target grid
         ys, xs = np.nonzero(skel[top:ground + 1])
         line = np.zeros((FIGURE_H + 1, w + 1), bool)

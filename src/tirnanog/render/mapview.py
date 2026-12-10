@@ -106,7 +106,7 @@ def places(world: World) -> list[Place]:
             loose.append(seg)
         else:
             roads[area_of[i]].append(seg)
-    found = [_place([regions[i] for i in group], segs) for group, segs in zip(areas, roads)]
+    found = [_place([regions[i] for i in group], segs) for group, segs in zip(areas, roads, strict=True)]
     joined = connected_groups(len(loose), lambda i, j: loose[i].touches(loose[j]))
     return found + [_place([], [loose[i] for i in group]) for group in joined]
 

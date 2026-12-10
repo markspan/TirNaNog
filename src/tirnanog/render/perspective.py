@@ -9,8 +9,8 @@ hand-made maps; maps decoded from the player's TAP use the stage renderer.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 import pygame
 

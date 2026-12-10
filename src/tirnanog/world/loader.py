@@ -43,6 +43,7 @@ Regions are matched in file order, so list small regions before large ones.
 
 from __future__ import annotations
 
+import itertools
 import json
 import random
 from importlib import resources
@@ -84,7 +85,7 @@ def _facing(d: Data, key: str, default: str | None = None) -> Facing | None:
 def _polyline(points: list[list[float]]) -> list[Segment]:
     """Consecutive points of a polyline as segments."""
     pts = [Vec2.from_seq(p) for p in points]
-    return [Segment(a, b) for a, b in zip(pts, pts[1:])]
+    return [Segment(a, b) for a, b in itertools.pairwise(pts)]
 
 
 def _scatter(spec: Data, segments: list[Segment]) -> list[Prop]:

@@ -91,7 +91,7 @@ def test_hero_projects_to_centre_of_path():
 
 
 def test_clip_depth_cuts_far_part():
-    a, b = clip_depth(Vec2(0, 0), Vec2(0, 50), Vec2(0, 0), Facing.NORTH)
+    _a, b = clip_depth(Vec2(0, 0), Vec2(0, 50), Vec2(0, 0), Facing.NORTH)
     assert b.y == pytest.approx(10)
 
 

@@ -9,9 +9,9 @@ import pytest
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-from tirnanog.original.checks import border_check as check  # noqa: E402
-from tirnanog.original.frames import Frame, grid_layout, snap  # noqa: E402
-from tirnanog.original.records import Area, Road  # noqa: E402
+from tirnanog.original.checks import border_check as check
+from tirnanog.original.frames import Frame, grid_layout, snap
+from tirnanog.original.records import Area, Road
 
 TAP = os.environ.get("TNN_TAP")
 
@@ -58,7 +58,7 @@ def test_turned_areas_flip_about_127_and_border_roads_reach_the_border():
     f1 = Frame((0, 0), 1)
     assert f1.raw(10, 77)[0] == 254 - 77
     # A road of a turned area ending on the border reaches the square's edge.
-    (x0, y0), (x1, y1) = f1.road(100, 0, 40, east_west=True)
+    (_x0, y0), (_x1, y1) = f1.road(100, 0, 40, east_west=True)
     assert y0 == 255.5 / 4 and y1 == (254 - 40) / 4
 
 

@@ -9,9 +9,8 @@ from pathlib import Path
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
 
-from map_to_world import build, components  # noqa: E402
-
-from tirnanog.world.loader import world_from_dict  # noqa: E402
+from map_to_world import build, components
+from tirnanog.world.loader import world_from_dict
 
 
 def test_slightly_misaligned_crossing_is_snapped_into_a_junction():

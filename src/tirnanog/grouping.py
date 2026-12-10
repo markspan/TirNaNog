@@ -7,7 +7,7 @@ answers it for any pairwise test.
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 
 class DisjointSet:

@@ -10,7 +10,7 @@ the exit whose route is shortest.
 from __future__ import annotations
 
 import heapq
-from typing import Callable
+from collections.abc import Callable
 
 from ..geometry import Facing, Vec2
 from .paths import PathNetwork

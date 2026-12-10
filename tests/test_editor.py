@@ -90,10 +90,9 @@ def test_edit_makes_one_undo_step_and_redo_brings_it_back():
 
 def test_a_failed_edit_leaves_the_map_as_it_was():
     doc = MapDocument()
-    with pytest.raises(RuntimeError):
-        with doc.edit() as data:
-            data["paths"].clear()
-            raise RuntimeError
+    with pytest.raises(RuntimeError), doc.edit() as data:
+        data["paths"].clear()
+        raise RuntimeError
     assert doc.data["paths"] and not doc.can_undo
 
 

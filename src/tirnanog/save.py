@@ -4,7 +4,8 @@ Static data (paths, props, regions) comes from the map file, so a save only
 stores what can change: hero, item locations, creature state, door locks,
 quest flags, and what the original's actions have taken (the letters on
 the Altar and the tablet). The actions' moment-to-moment state is not
-kept: like the original, they start afresh when next in view. Like the original, saves are numbered "versions".
+kept: like the original, they start afresh when next in view. Like the
+original, saves are numbered "versions".
 """
 
 from __future__ import annotations
@@ -81,7 +82,7 @@ def restore(world: World, data: dict[str, Any]) -> None:
     world.stamps = {int(k): [(s[0], s[1]) for s in v] for k, v in data["stamps"].items()}
     for a in world.actions:
         a.state.clear()
-        for st, gfx in zip(a.data.get("stamps", ()), data["marked"].get(a.id, ())):
+        for st, gfx in zip(a.data.get("stamps", ()), data["marked"].get(a.id, ()), strict=False):
             st["gfx"] = gfx
     world.wanted, world.wanted_gift = 0, None
     world.clock = data["clock"]

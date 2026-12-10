@@ -8,6 +8,8 @@ problem get a red ring.
 
 from __future__ import annotations
 
+import contextlib
+import itertools
 import math
 
 import pygame
@@ -178,7 +180,7 @@ class MapPainter:
             return
         width = max(2, min(6, round(view.zoom * 0.2)))
         color = MAP_COLORS["road_sel"] if selected else MAP_COLORS["road"]
-        for k, (a, b) in enumerate(zip(pts, pts[1:])):
+        for k, (a, b) in enumerate(itertools.pairwise(pts)):
             seg_sel = selected is not None and selected.segment == k
             pygame.draw.line(surf, MAP_COLORS["selection"] if seg_sel else color, a, b,
                              width + (2 if seg_sel else 0))
@@ -224,10 +226,8 @@ class MapPainter:
             pygame.draw.circle(surf, MAP_COLORS["link"], t, 6, 1)
             how = rec.get("target_facing") or rec.get("exit_heading")
             if how:
-                try:
+                with contextlib.suppress(ValueError):
                     self._arrow(surf, t, Facing.parse(how), MAP_COLORS["link"], 10)
-                except ValueError:
-                    pass
         if view.zoom >= 16 or selected:
             surf.blit(self.label(str(rec.get("id", "")), color), (s[0] + 6, s[1] + 4))
 

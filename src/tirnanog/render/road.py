@@ -1,4 +1,4 @@
-"""The hero's road on the stage: its edges, side-road wedges and outline.
+r"""The hero's road on the stage: its edges, side-road wedges and outline.
 
 The original draws the stage column by column (0x6F22). For each column
 it draws (0x7001..0x7227):

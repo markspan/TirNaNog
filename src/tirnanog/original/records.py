@@ -195,16 +195,18 @@ def meet_at_junctions(roads: list[Road], crossing: list[Road]) -> list[Road]:
     moved onto that road's axis. Border ends (0, 255) and dead ends are
     left alone: no crossing road says where they should stop.
     """
+    def crossed_at(axis: int, u: int) -> bool:
+        """True if a crossing road on ``axis`` spans ``u``."""
+        return any(c.axis == axis and min(c.start, c.end) <= u <= max(c.start, c.end)
+                   for c in crossing)
+
     out = []
     for r in roads:
-        def meets(axis: int) -> bool:
-            return any(c.axis == axis and min(c.start, c.end) <= r.axis <= max(c.start, c.end)
-                       for c in crossing)
         start, end = r.start, r.end
         lo, hi = (start, end) if start <= end else (end, start)
-        if lo not in BORDER_VALUES and meets(lo + JUNCTION_MARGIN):
+        if lo not in BORDER_VALUES and crossed_at(lo + JUNCTION_MARGIN, r.axis):
             lo += JUNCTION_MARGIN
-        if hi not in BORDER_VALUES and meets(hi - JUNCTION_MARGIN):
+        if hi not in BORDER_VALUES and crossed_at(hi - JUNCTION_MARGIN, r.axis):
             hi -= JUNCTION_MARGIN
         out.append(Road(r.axis, lo, hi) if start <= end else Road(r.axis, hi, lo))
     return out

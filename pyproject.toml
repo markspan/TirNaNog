@@ -11,7 +11,7 @@ license = {text = "GPL-3.0-or-later"}
 dependencies = ["pygame-ce>=2.4"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
 
 [project.scripts]
 tirnanog = "tirnanog.__main__:main"
@@ -26,3 +26,36 @@ tirnanog = ["data/*.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tools"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4", "RET", "PIE", "RUF", "D", "PL"]
+ignore = [
+    "D203", "D213",     # docstring layout: summary on the first line, no blank before
+    "D205", "D400", "D415",  # summaries may wrap over two lines, as they do throughout
+    "D401",             # "the way to ..." reads better than an imperative here
+    "PLR2004",          # the original's numbers are named where they mean something
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",  # rule tables are long
+    "PLC0415",          # lazy imports keep pygame and the editor out of headless paths
+    "SIM108",           # an if-else block can read better than a long ternary
+    "D209",             # house style: closing quotes end the last line
+    "E741",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D100", "D102", "D103", "D107", "E501", "E702"]  # scenario scripts, aligned comments
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+packages = ["tirnanog", "level_editor"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true

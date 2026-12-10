@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from specharness import Spectrum, from_z80  # noqa: E402
+from specharness import Spectrum, from_z80
 
 FRAME = 69888
 NO_PATH = 0x5E5A
@@ -27,6 +27,7 @@ NO_PATH = 0x5E5A
 
 class Probe:
     """A booted game to run the original's own screen update in."""
+
     def __init__(self, z80: str) -> None:
         """Boot the snapshot and start a game."""
         self.s: Spectrum = from_z80(z80)

@@ -56,17 +56,18 @@ def build(data: dict) -> dict:
     def resnap(segs, perp):
         """Move each road end in ``segs`` onto a perpendicular road of
         ``perp`` within SNAP, dropping roads that shrink to nothing."""
+        def snapped(c: float, end: float) -> float:
+            """``end`` moved onto the nearest perpendicular road within SNAP."""
+            cands = [pc for pc, p0, p1 in perp
+                     if abs(pc - end) <= SNAP and p0 - SNAP <= c <= p1 + SNAP]
+            return min(cands, key=lambda pc: abs(pc - end), default=end)
+
         out = []
         for c, lo, hi in segs:
-            for which in (0, 1):
-                end = (lo, hi)[which]
-                cands = [pc for pc, p0, p1 in perp
-                         if abs(pc - end) <= SNAP and p0 - SNAP <= c <= p1 + SNAP]
-                if cands:
-                    best = min(cands, key=lambda pc: abs(pc - end))
-                    lo, hi = (best, hi) if which == 0 else (lo, best)
-            if hi - lo >= QUANTUM:
-                out.append((c, lo, hi))
+            new_lo = snapped(c, lo)
+            new_hi = snapped(c, hi)
+            if new_hi - new_lo >= QUANTUM:
+                out.append((c, new_lo, new_hi))
         return out
 
     H, V = resnap(H, V), resnap(V, H)

@@ -82,22 +82,13 @@ def snap(H, V, tol=10):
     def adjust(segs, perp):
         """Snap each segment end in ``segs`` onto a perpendicular segment of
         ``perp`` within ``tol``."""
-        out = []
-        for c, a0, a1 in segs:
-            for end in (0, 1):
-                a = (a0, a1)[end]
-                best = None
-                for oc, o0, o1 in perp:
-                    if abs(oc - a) <= tol and o0 - tol <= c <= o1 + tol:
-                        if best is None or abs(oc - a) < abs(best - a):
-                            best = oc
-                if best is not None:
-                    if end == 0:
-                        a0 = best
-                    else:
-                        a1 = best
-            out.append((c, a0, a1))
-        return out
+        def snapped(c: float, end: float) -> float:
+            """``end`` moved onto the nearest perpendicular road within ``tol``."""
+            cands = [oc for oc, o0, o1 in perp
+                     if abs(oc - end) <= tol and o0 - tol <= c <= o1 + tol]
+            return min(cands, key=lambda oc: abs(oc - end), default=end)
+
+        return [(c, snapped(c, a0), snapped(c, a1)) for c, a0, a1 in segs]
     return adjust(H, V), adjust(V, H)
 
 

@@ -13,6 +13,7 @@ show where it is.
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections import Counter
 from dataclasses import dataclass
@@ -83,7 +84,7 @@ def _broken_ref(doc: MapDocument) -> Ref | None:
             except (KeyError, ValueError, TypeError, IndexError, AttributeError):
                 return Ref(kind, i)
     for i, line in enumerate(doc.data.get("paths", [])):
-        for a, b in zip(line, line[1:]):
+        for a, b in itertools.pairwise(line):
             if a[0] != b[0] and a[1] != b[1]:
                 return Ref("paths", i)
     return None

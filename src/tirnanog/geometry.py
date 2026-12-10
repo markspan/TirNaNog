@@ -71,7 +71,7 @@ class Vec2:
         return [self.x, self.y]
 
     @staticmethod
-    def from_seq(seq: "list[float] | tuple[float, float]") -> Vec2:
+    def from_seq(seq: list[float] | tuple[float, float]) -> Vec2:
         """Build from ``[x, y]`` (as stored in JSON)."""
         return Vec2(float(seq[0]), float(seq[1]))
 
@@ -128,7 +128,7 @@ class Facing(IntEnum):
         """Accept 'N', 'north', 'NORTH' etc."""
         key = text.strip().upper()
         for f in Facing:
-            if f.name == key or f.letter == key:
+            if key in (f.name, f.letter):
                 return f
         raise ValueError(f"Unknown facing: {text!r}")
 

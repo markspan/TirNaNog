@@ -10,13 +10,13 @@ import pytest
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-import pygame  # noqa: E402
+import pygame
 
-from tirnanog.original.addresses import BITMAP_DATA, BITMAP_TABLE  # noqa: E402
-from tirnanog.original.graphics import bitmap, extract  # noqa: E402
-from tirnanog.original.memory import Memory, load_tap  # noqa: E402
-from tirnanog.render.placeholders import PAINTERS  # noqa: E402
-from tirnanog.render.sprites import SpriteBank  # noqa: E402
+from tirnanog.original.addresses import BITMAP_DATA, BITMAP_TABLE
+from tirnanog.original.graphics import bitmap, extract
+from tirnanog.original.memory import Memory, load_tap
+from tirnanog.render.placeholders import PAINTERS
+from tirnanog.render.sprites import SpriteBank
 
 TAP = os.environ.get("TNN_TAP")
 

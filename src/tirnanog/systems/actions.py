@@ -46,7 +46,7 @@ area's local axis, ignoring the other.
 
 from __future__ import annotations
 
-from typing import Callable
+from collections.abc import Callable
 
 from ..config import DEFAULT, Settings
 from ..events import EventBus, HeroCaught, HeroTrapped, Message, QuestCompleted, Sound
@@ -213,10 +213,12 @@ class ActionSystem:
         """The Olc weed (0x7A64): bitmaps 0x5F (shut) to 0x64 (open)."""
         s = a.state
         if self._cam(a) & 1:
-            return self._forget(a)
+            self._forget(a)
+            return
         d = self._dist(a)
         if d > NEAR:
-            return self._forget(a)
+            self._forget(a)
+            return
         if d == NEAR:
             return
         bitmap = s.get("bitmap", 0x5F)
@@ -235,10 +237,12 @@ class ActionSystem:
         """A face in the rocks (0x88C7): it shows for about a second in
         every ten, and close by catches a hero without a ``book``."""
         if self._cam(a) & 1:
-            return self._forget(a)
+            self._forget(a)
+            return
         d = self._dist(a)
         if d > NEAR:
-            return self._forget(a)
+            self._forget(a)
+            return
         frames = self._frames()
         if d == NEAR or frames & 0x100 or frames & 0xFF >= 0x33:
             return
@@ -249,10 +253,12 @@ class ActionSystem:
     def _waterfall(self, a: Action) -> None:
         """Falling water (0x6C83), seen looking east or west."""
         if not self._cam(a) & 1:
-            return self._forget(a)
+            self._forget(a)
+            return
         d = self._dist(a, axis=0)
         if d > NEAR:
-            return self._forget(a)
+            self._forget(a)
+            return
         if d == NEAR:
             return
         a.state["flip"] = not a.state.get("flip", False)
@@ -269,10 +275,12 @@ class ActionSystem:
             return
         gift = w.items.get(a.data["gives"])
         if not self._cam(a) & 1 or gift is None or gift.pos or gift.holder:
-            return self._forget(a)
+            self._forget(a)
+            return
         d = self._dist(a, axis=0)
         if d >= NEAR:
-            return self._forget(a)
+            self._forget(a)
+            return
         if s.get("armed"):
             self._disarm()
             s["armed"] = False
@@ -285,7 +293,8 @@ class ActionSystem:
     def _seal(self, a: Action) -> None:
         """The Altar of the Seal (0x8DB6), seen looking north."""
         if self._cam(a) != 0:
-            return self._forget(a)
+            self._forget(a)
+            return
         if all(not st["gfx"] for st in a.data["stamps"]):
             self._say(a.data.get("say", ""))
             self.bus.publish(QuestCompleted(MAIN_QUEST))
@@ -295,7 +304,8 @@ class ActionSystem:
     def _tablet(self, a: Action) -> None:
         """The tablet of Lon Liath (0x8DFC), seen looking west."""
         if self._cam(a) != 3:
-            return self._forget(a)
+            self._forget(a)
+            return
         self._stamp_drops(a, axis=0)
 
     def _stamp_drops(self, a: Action, axis: int) -> None:
@@ -304,7 +314,8 @@ class ActionSystem:
         w, s = self.world, a.state
         d = self._dist(a, axis)
         if d >= NEAR:
-            return self._forget(a)
+            self._forget(a)
+            return
         if not s.get("armed"):
             if d < 7:
                 self._arm(WANT_ANY)
@@ -349,7 +360,7 @@ class ActionSystem:
             self._draw(a, s["bitmap"], 8)
         if s.get("awake"):
             self._nathair_head(a, cam)
-            for side, coil in zip((-3, 3), s["coils"]):
+            for side, coil in zip((-3, 3), s["coils"], strict=True):
                 self._nathair_coil(a, coil, a.point(side), cam)
 
     def _nathair_head(self, a: Action, cam: int) -> None:

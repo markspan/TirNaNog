@@ -169,7 +169,7 @@ def parse_value(type_: str, text: str) -> Any:
     if type_ == "float":
         return num(float(text))
     if type_ in ("vec", "rect"):
-        parts = [p for p in text.replace(",", " ").replace("[", " ").replace("]", " ").split()]
+        parts = list(text.replace(",", " ").replace("[", " ").replace("]", " ").split())
         want = 2 if type_ == "vec" else 4
         if len(parts) != want:
             raise ValueError(f"need {want} numbers")

@@ -152,8 +152,8 @@ class StageRenderer:
     @staticmethod
     def _side_on(d: SceneryDoor, k: int, last: int, view: StageView) -> bool:
         """True if door ``d`` shows side-on at row item ``k``."""
-        at_end = (k == 0 and d.facing == view.camera.rotated(1)
-                  or k == last and d.facing == view.camera.rotated(-1))
+        at_end = ((k == 0 and d.facing == view.camera.rotated(1))
+                  or (k == last and d.facing == view.camera.rotated(-1)))
         return (at_end and d.at is not None
                 and abs(view.depth_of(d.at)) * UNIT < SIDE_DOOR_REACH)
 

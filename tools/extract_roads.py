@@ -25,7 +25,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from roadfilter import (  # noqa: E402
+from roadfilter import (
     merge_collinear,
     prune,
     road_colour,

@@ -52,19 +52,14 @@ def fionn_frames() -> list[np.ndarray]:
     return [cycle[round(i * len(cycle) / FIONN_FRAMES)] for i in range(FIONN_FRAMES)]
 
 
-def sheet(frames: list[np.ndarray]) -> Image.Image:
-    h, w = frames[0].shape
-    rgba = np.zeros((h, w * len(frames), 4), np.uint8)
-    for k, f in enumerate(frames):
-        tile = rgba[:, k * w:(k + 1) * w]
-        tile[f == 1] = PAPER
-        tile[f == 2] = INK
-    return Image.fromarray(rgba, "RGBA")
+Colour = tuple[int, ...]
 
 
-def tinted(frames: list[np.ndarray], paper, ink, bg) -> np.ndarray:
+def tinted(frames: list[np.ndarray], paper: Colour, ink: Colour, bg: Colour) -> np.ndarray:
+    """The frames side by side (0 background, 1 paper, 2 ink), coloured;
+    the colours' length (3 or 4) sets the channels."""
     h, w = frames[0].shape
-    img = np.zeros((h, w * len(frames), 3), np.uint8)
+    img = np.zeros((h, w * len(frames), len(bg)), np.uint8)
     img[:] = bg
     for k, f in enumerate(frames):
         tile = img[:, k * w:(k + 1) * w]
@@ -73,7 +68,13 @@ def tinted(frames: list[np.ndarray], paper, ink, bg) -> np.ndarray:
     return img
 
 
+def sheet(frames: list[np.ndarray]) -> Image.Image:
+    """The game's sprite sheet: black ink, white paper, transparent around."""
+    return Image.fromarray(tinted(frames, PAPER, INK, (0, 0, 0, 0)), "RGBA")
+
+
 def main() -> None:
+    """Write the sprite sheets, their manifest and a contact sheet to ``art/sprites``."""
     out = ART / "sprites"
     out.mkdir(exist_ok=True)
     panels = [wolf_convert.analyse(p) for p in wolf_convert.panels()]

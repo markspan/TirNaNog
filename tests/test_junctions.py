@@ -57,8 +57,9 @@ def test_extracted_world_draws_the_taps_stored_roads():
     from tirnanog.world.paths import with_overhang
 
     mem = Memory.from_tap(Path(tap))
-    key = lambda s: (round(min(s.a.x, s.b.x), 6), round(min(s.a.y, s.b.y), 6),
-                     round(max(s.a.x, s.b.x), 6), round(max(s.a.y, s.b.y), 6))
+    def key(s):
+        return (round(min(s.a.x, s.b.x), 6), round(min(s.a.y, s.b.y), 6),
+                         round(max(s.a.x, s.b.x), 6), round(max(s.a.y, s.b.y), 6))
     drawn = sorted(map(key, with_overhang(world_from_dict(build(mem)[0]).segments)))
     original, R.meet_at_junctions = R.meet_at_junctions, lambda roads, crossing: list(roads)
     try:

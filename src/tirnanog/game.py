@@ -78,7 +78,8 @@ class Simulation:
         hero = self.world.hero
         hero.pos = (self.world.paths.nearest_point(pos) or pos).snapped()
         if camera is None:
-            along_x = self.world.paths.travel_limit(hero.pos, Facing.EAST) > 0 or                 self.world.paths.travel_limit(hero.pos, Facing.WEST) > 0
+            along_x = Facing.EAST in self.world.paths.exits(hero.pos) \
+                or Facing.WEST in self.world.paths.exits(hero.pos)
             camera = Facing.NORTH if along_x else Facing.EAST
         hero.camera, hero.heading = camera, camera.right
 

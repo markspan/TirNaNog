@@ -14,11 +14,11 @@ step when the data actually changed.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Iterator
-
+from typing import Any
 
 POINT_KINDS = ("gateway", "altar")
 """Top-level keys holding a single place."""

@@ -15,9 +15,11 @@ walker may stop or turn: interval ends, crossings and doors.
 
 from __future__ import annotations
 
+import itertools
 from collections import defaultdict
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Callable, Iterable, Protocol
+from typing import Protocol
 
 from ..geometry import STEP, Facing, Vec2
 
@@ -202,7 +204,7 @@ class PathNetwork:
             for line, horizontal in ((rows, True), (cols, False)):
                 for nodes in line.values():
                     nodes.sort(key=lambda n: n.x if horizontal else n.y)
-                    for a, b in zip(nodes, nodes[1:]):
+                    for a, b in itertools.pairwise(nodes):
                         span = self.interval_at(a, horizontal)
                         if span is None or self.interval_at((a + b) * 0.5, horizontal) != span:
                             continue                   # a gap in the road between them
@@ -233,7 +235,7 @@ class PathNetwork:
             rel = n - p
             along = rel.dot(v)
             lateral = abs(rel.x * v.y - rel.y * v.x)
-            if lateral < EPS and EPS < along < best:
+            if lateral < EPS < along < best:
                 best = along
         return best
 

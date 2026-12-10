@@ -10,8 +10,9 @@ the order they subscribed.
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable, TypeVar
+from typing import TypeVar
 
 from .geometry import Vec2
 
@@ -41,18 +42,21 @@ class EventBus:
 @dataclass(frozen=True, slots=True)
 class Message:
     """Text for the status panel ("information volunteered by creatures")."""
+
     text: str
 
 
 @dataclass(frozen=True, slots=True)
 class ItemPicked:
     """The hero put an item in his pockets."""
+
     item_id: str
 
 
 @dataclass(frozen=True, slots=True)
 class ItemDropped:
     """An item left the hero's pockets and now lies at ``pos``."""
+
     item_id: str
     pos: Vec2
 
@@ -60,6 +64,7 @@ class ItemDropped:
 @dataclass(frozen=True, slots=True)
 class HeroStruck:
     """A creature landed a blow; ``shade_left`` is the hero's remaining shade."""
+
     by_creature: str
     shade_left: float
 
@@ -67,6 +72,7 @@ class HeroStruck:
 @dataclass(frozen=True, slots=True)
 class SidheWarning:
     """A Sidhe came close: the original prints "sidhe!" and beeps."""
+
     by_creature: str
 
 
@@ -74,24 +80,28 @@ class SidheWarning:
 class HeroTrapped:
     """Something caught the hero (a face, the Olc weed, a cave wight).
     ``warded``: he carried its ward, so it only holds him a moment."""
+
     warded: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Sound:
     """Play one of the original's beeps by name (see ``audio``)."""
+
     name: str
 
 
 @dataclass(frozen=True, slots=True)
 class AreaEntered:
     """The hero walked into another area (the location name is printed)."""
+
     name: str
 
 
 @dataclass(frozen=True, slots=True)
 class HeroCaught:
     """A creature reached the hero and kills him outright (the Sidhe's touch)."""
+
     by_creature: str
 
 
@@ -103,10 +113,12 @@ class HeroDissipated:
 @dataclass(frozen=True, slots=True)
 class DoorEntered:
     """The hero went through a door."""
+
     door_id: str
 
 
 @dataclass(frozen=True, slots=True)
 class QuestCompleted:
     """A quest flag was won; ``rules.MAIN_QUEST`` ends the game."""
+
     quest_id: str

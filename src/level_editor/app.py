@@ -27,9 +27,9 @@ on a door while another is selected links the two as a pair.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
 
 import pygame
 
@@ -211,7 +211,7 @@ class EditorApp:
         clock = pygame.time.Clock()
         self.draw()
         while self.running:
-            events = [pygame.event.wait(250)] + pygame.event.get()
+            events = [pygame.event.wait(250), *pygame.event.get()]
             for event in events:
                 self.handle(event)
             self.draw()
@@ -779,7 +779,7 @@ class EditorApp:
         surf.set_clip(pygame.Rect(self.view.rect))
         if self.tool == "road" and self.road_pts:
             nxt = ops.axis_constrain(self.road_pts[-1], self.road_corner(self.cursor_world()))
-            self.painter.preview_line(surf, self.view, self.road_pts + [nxt])
+            self.painter.preview_line(surf, self.view, [*self.road_pts, nxt])
         elif self.press is not None and self.tool in ("region", "action"):
             self.painter.preview_rect(surf, self.view, self.press.world,
                                       ops.snap_point(self.cursor_world(), self.grid))

@@ -49,12 +49,12 @@ class Tracer:
 
     def write_port(self, registers, port, value, *_):
         """Port writes (border, sound) are ignored."""
-        pass
 
 
 class Spectrum:
     """A 48K Spectrum running in SkoolKit's C simulator, with the game's
     RAM loaded and the ROM paged in."""
+
     def __init__(self, ram: bytes, pc: int, sp: int) -> None:
         """Load ``ram`` (48 KiB from 0x4000) and start at ``pc`` with stack ``sp``."""
         mem = bytearray(65536)

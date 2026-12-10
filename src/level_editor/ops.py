@@ -21,7 +21,9 @@ reached only through doors, as the extracted original map lays them out
 
 from __future__ import annotations
 
-from typing import Any, Iterable
+import itertools
+from collections.abc import Iterable
+from typing import Any
 
 from tirnanog.config import DEFAULT, EditorSettings
 from tirnanog.geometry import Facing, Vec2
@@ -60,7 +62,7 @@ def axis_constrain(prev: XY, p: XY) -> XY:
 
 def _same(a: Iterable[float], b: Iterable[float]) -> bool:
     """True if two points coincide."""
-    return all(abs(u - v) < EPS for u, v in zip(a, b))
+    return all(abs(u - v) < EPS for u, v in zip(a, b, strict=True))
 
 
 def _aligned(a: list, b: list) -> bool:
@@ -87,7 +89,7 @@ def _dedupe(line: list[list]) -> list[list]:
 def line_segments(line: list) -> list[Segment]:
     """The road pieces of one polyline (diagonal and empty ones skipped)."""
     return [Segment(Vec2.from_seq(a), Vec2.from_seq(b))
-            for a, b in zip(line, line[1:]) if _aligned(a, b) and not _same(a, b)]
+            for a, b in itertools.pairwise(line) if _aligned(a, b) and not _same(a, b)]
 
 
 def segments(doc: MapDocument) -> list[Segment]:
@@ -125,7 +127,10 @@ def road_axis(net: PathNetwork, p: Vec2) -> set[str]:
     return axes
 
 
-def bounds(doc: MapDocument, kinds: Iterable[str] = ("paths", "regions")) -> tuple[float, float, float, float] | None:
+Box = tuple[float, float, float, float]
+
+
+def bounds(doc: MapDocument, kinds: Iterable[str] = ("paths", "regions")) -> Box | None:
     """The box around the roads and regions (or other ``kinds``)."""
     xs: list[float] = []
     ys: list[float] = []
@@ -152,9 +157,8 @@ def add_road(doc: MapDocument, points: Iterable[XY]) -> Ref | None:
     None if fewer than two distinct points remain."""
     line: list[list] = []
     for p in points:
-        if line:
-            p = axis_constrain((line[-1][0], line[-1][1]), p)
-        line.append(point(*p))
+        q = axis_constrain((line[-1][0], line[-1][1]), p) if line else p
+        line.append(point(*q))
     line = _dedupe(line)
     if len(line) < 2:
         return None
@@ -219,7 +223,7 @@ def split_road(doc: MapDocument, ref: Ref, at: XY) -> tuple[Ref, Ref] | None:
     line = doc.get(ref.whole)
     p = Vec2(*at)
     best: tuple[float, int, Vec2] | None = None
-    for k, (a, b) in enumerate(zip(line, line[1:])):
+    for k, (a, b) in enumerate(itertools.pairwise(line)):
         q = PathNetwork([Segment(Vec2.from_seq(a), Vec2.from_seq(b))]).nearest_point(p)
         if q is not None and (best is None or q.distance(p) < best[0]):
             best = (q.distance(p), k, q)
@@ -234,7 +238,7 @@ def split_road(doc: MapDocument, ref: Ref, at: XY) -> tuple[Ref, Ref] | None:
     elif _same(cut, line[k]):
         first, second = line[:k + 1], line[k:]
     else:
-        first, second = line[:k + 1] + [cut], [cut] + line[k + 1:]
+        first, second = [*line[:k + 1], cut], [cut, *line[k + 1:]]
     with doc.edit():
         paths = doc.records("paths")
         paths[ref.index:ref.index + 1] = [first, second]
@@ -472,7 +476,9 @@ def arrival(net: PathNetwork, at: XY, door_direction: str | None) -> dict[str, s
     """
     p = Vec2(*at)
     d = Facing.parse(door_direction) if door_direction else None
-    if d is not None and net.travel_limit(p, d.opposite) > EPS and             net.travel_limit(p, d) <= EPS and road_axis(net, p) == {"h" if d.is_horizontal else "v"}:
+    if d is not None and (net.travel_limit(p, d.opposite) > EPS          # the road ends here,
+                          and net.travel_limit(p, d) <= EPS                 # at the door,
+                          and road_axis(net, p) == {"h" if d.is_horizontal else "v"}):  # no crossing
         return {"exit_heading": d.opposite.letter}
     candidates = [d.right, d.left] if d is not None else [Facing.EAST, Facing.WEST,
                                                          Facing.NORTH, Facing.SOUTH]
@@ -593,7 +599,7 @@ def _components(doc: MapDocument) -> list[set[int]]:
     return [set(group) for group in connected_groups(len(paths), joined)]
 
 
-def overworld_bounds(doc: MapDocument) -> tuple[float, float, float, float] | None:
+def overworld_bounds(doc: MapDocument) -> Box | None:
     """The box around the roads joined to the gateway without doors, and the
     regions they run through: the map proper, not its caves."""
     paths = doc.data.get("paths", [])
@@ -682,9 +688,8 @@ def add_interior(doc: MapDocument, name: str | None = None,
     w, h = size or settings.interior_size
     with doc.edit():
         x0, y0 = free_slot(doc, w, h, settings)
-        ref = add_region(doc, (x0, y0), (x0 + w, y0 + h), name,
+        return add_region(doc, (x0, y0), (x0 + w, y0 + h), name,
                          {"bg": 1, "sky": 0, "ground": 8})
-    return ref
 
 
 # ------------------------------------------------------------ things
@@ -806,12 +811,11 @@ def pick(doc: MapDocument, p: XY, tol: float) -> Ref | None:
                 return ref
             continue
         best = None
-        for i, rec in enumerate(doc.data.get(kind, [])):
+        for i in range(len(doc.data.get(kind, []))):
             at = position(doc, Ref(kind, i))
-            if at is not None and _dist(p, at) <= tol:
-                d = _dist(p, at)
-                if best is None or d < best[0]:
-                    best = (d, Ref(kind, i))
+            d = _dist(p, at) if at is not None else float("inf")
+            if d <= tol and (best is None or d < best[0]):
+                best = (d, Ref(kind, i))
         if best:
             return best[1]
     for i, line in enumerate(doc.data.get("paths", [])):
@@ -820,7 +824,7 @@ def pick(doc: MapDocument, p: XY, tol: float) -> Ref | None:
                 return Ref("paths", i, vertex=j)
     best = None
     for i, line in enumerate(doc.data.get("paths", [])):
-        for k, (a, b) in enumerate(zip(line, line[1:])):
+        for k, (a, b) in enumerate(itertools.pairwise(line)):
             d = _seg_dist(p, a, b)
             if d <= tol and (best is None or d < best[0]):
                 best = (d, Ref("paths", i, segment=k))

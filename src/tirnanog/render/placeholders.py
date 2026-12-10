@@ -9,7 +9,7 @@ name). The sprite bank falls back to these when the manifest lacks a name.
 from __future__ import annotations
 
 import math
-from typing import Callable
+from collections.abc import Callable
 
 import pygame
 
@@ -53,7 +53,7 @@ def _hero(frame: int) -> pygame.Surface:
         swing = math.sin((frame - 1) / 8 * 2 * math.pi)
     # legs
     for side in (-1, 1):
-        dx = int(round(side * swing * 5))
+        dx = round(side * swing * 5)
         pygame.draw.line(s, INK, (14, 30), (14 + dx, 46), 3)
     # body, cloak and head
     pygame.draw.rect(s, INK, (9, 14, 10, 17), 1)

@@ -25,7 +25,7 @@ line (:meth:`Frame.road`), where the neighbour's road starts.
 
 from __future__ import annotations
 
-from typing import Mapping
+from collections.abc import Mapping
 
 from .records import Area
 
