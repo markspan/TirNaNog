@@ -1,0 +1,68 @@
+{
+ "fionn": {
+  "sheet": "fionn_walk.png",
+  "frame_w": 192,
+  "frame_h": 224,
+  "anims": {
+   "walk": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13
+   ],
+   "stand": [
+    0
+   ]
+  }
+ },
+ "sceolang": {
+  "sheet": "sceolang_walk.png",
+  "frame_w": 176,
+  "frame_h": 124,
+  "anims": {
+   "walk": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "stand": [
+    0
+   ]
+  }
+ },
+ "bran": {
+  "sheet": "bran_walk.png",
+  "frame_w": 176,
+  "frame_h": 124,
+  "anims": {
+   "walk": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7
+   ],
+   "stand": [
+    0
+   ]
+  }
+ }
+}
