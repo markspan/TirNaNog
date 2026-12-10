@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from functools import cached_property
 
 from ..geometry import STEP, Facing, Vec2
-from .paths import PathNetwork, Segment
+from .paths import PathNetwork, Segment, with_overhang
 
 DOOR_DEPTH = 7 / 8
 """Length of the stub road a door adds: room for the at most 7 steps (half
@@ -403,6 +403,13 @@ class World:
     def roads(self) -> PathNetwork:
         """The roads alone, without the door stubs."""
         return PathNetwork(self.segments)
+
+    @cached_property
+    def drawn_roads(self) -> PathNetwork:
+        """The roads as the stage draws them: half a unit past every
+        junction, as the original stores them (see :func:`with_overhang`).
+        Walking and the map use :attr:`roads`."""
+        return PathNetwork(with_overhang(self.segments))
 
     def road_anchor(self) -> Vec2:
         """Where the hero's road is: his position, or, while he walks a

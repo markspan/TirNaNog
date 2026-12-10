@@ -53,6 +53,51 @@ class Segment:
         return abs(self.a.y - self.b.y) <= EPS
 
 
+JUNCTION_OVERHANG = 0.5       # world units a road is drawn past a junction
+
+
+def with_overhang(segments: Iterable[Segment],
+                  overhang: float = JUNCTION_OVERHANG) -> list[Segment]:
+    """The roads as the original's stage routine draws them.
+
+    The original stores every road half a world unit longer at each end
+    that meets a crossing road: that is the width its stage routine needs
+    for the road outline and the side-road wedges. The engine walks the
+    trimmed roads (ends on the junction, see
+    ``original.records.meet_at_junctions``); this puts the overhang back
+    for drawing. In the TAP every junction end has it and no other end
+    does, so the original's extents come back exactly. Dead ends and ends
+    on an area border meet no crossing road and are left as they are.
+    """
+    segs = list(segments)
+
+    def meets_crossing(p: Vec2, horizontal: bool) -> bool:
+        for c in segs:
+            if c.is_horizontal == horizontal:
+                continue
+            if horizontal:      # crossing road runs north-south at x = c.a.x
+                lo, hi = sorted((c.a.y, c.b.y))
+                if abs(c.a.x - p.x) <= EPS and lo - EPS <= p.y <= hi + EPS:
+                    return True
+            else:
+                lo, hi = sorted((c.a.x, c.b.x))
+                if abs(c.a.y - p.y) <= EPS and lo - EPS <= p.x <= hi + EPS:
+                    return True
+        return False
+
+    out = []
+    for s in segs:
+        h = s.is_horizontal
+        a, b = (s.a, s.b) if (s.a.x, s.a.y) <= (s.b.x, s.b.y) else (s.b, s.a)
+        step = Vec2(overhang, 0.0) if h else Vec2(0.0, overhang)
+        if meets_crossing(a, h):
+            a = a - step
+        if meets_crossing(b, h):
+            b = b + step
+        out.append(Segment(a, b))
+    return out
+
+
 def _merge(intervals: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """Merge overlapping or touching closed intervals."""
     merged: list[tuple[float, float]] = []
