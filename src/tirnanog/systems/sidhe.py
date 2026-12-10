@@ -34,7 +34,7 @@ import random
 
 from ..config import DEFAULT, Settings
 from ..events import EventBus, HeroCaught, Message, SidheWarning, Sound
-from ..geometry import STEP, Facing, Vec2
+from ..geometry import Facing, Vec2
 from ..world.model import Creature, World
 from ..world.paths import EPS
 from ..world.routing import RoadRouter
@@ -133,7 +133,7 @@ class SidheSystem:
         """Walk for ``dt`` seconds towards ``target`` (the hero, or the end
         of a lead), deciding at every node; stop on reaching it."""
         net = self.world.paths
-        towards = self._straight(c, target)
+        towards = self.world.paths.straight_way(c.pos, target)
         if towards is not None:
             c.heading = towards                 # on this road: straight at it
         elif c.pos in net.nodes or net.travel_limit(c.pos, c.heading) <= EPS:
@@ -141,14 +141,7 @@ class SidheSystem:
         distance = self._speed(c) * dt
         if c.leading:
             distance = min(distance, c.pos.distance(target))
-        while distance > EPS:
-            c.pos, moved = net.step(c.pos, c.heading, distance, stop_at_nodes=True)
-            distance -= moved
-            c.stride += moved / STEP
-            if c.pos in net.nodes or moved <= EPS:
-                self._choose_way(c, target)
-                if moved <= EPS and net.travel_limit(c.pos, c.heading) <= EPS:
-                    break
+        net.walk(c, distance, lambda: self._choose_way(c, target))
 
     def _roam(self, c: Creature, dt: float) -> None:
         """Walk on for ``dt`` seconds, taking a random way at each node."""
@@ -156,14 +149,7 @@ class SidheSystem:
         if net.travel_limit(c.pos, c.heading) <= EPS:
             self._roam_way(c)
         distance = self._speed(c) * dt
-        while distance > EPS:
-            c.pos, moved = net.step(c.pos, c.heading, distance, stop_at_nodes=True)
-            distance -= moved
-            c.stride += moved / STEP
-            if c.pos in net.nodes or moved <= EPS:
-                self._roam_way(c)
-                if moved <= EPS and net.travel_limit(c.pos, c.heading) <= EPS:
-                    break
+        net.walk(c, distance, lambda: self._roam_way(c))
 
     def _roam_way(self, c: Creature) -> None:
         """A random way on from here within the Sidhe's area, not into a
@@ -175,27 +161,12 @@ class SidheSystem:
         if onward:
             c.heading = self.rng.choice(sorted(onward))
 
-    def _straight(self, c: Creature, target: Vec2) -> Facing | None:
-        """The way to ``target`` if it lies on ``c``'s road with nothing
-        but road between."""
-        rel = target - c.pos
-        dist = rel.length()
-        if dist < EPS:
-            return None
-        if abs(rel.y) < EPS:
-            d = Facing.EAST if rel.x > 0 else Facing.WEST
-        elif abs(rel.x) < EPS:
-            d = Facing.NORTH if rel.y > 0 else Facing.SOUTH
-        else:
-            return None
-        return d if self.world.paths.travel_limit(c.pos, d) >= dist - EPS else None
-
     def _choose_way(self, c: Creature, target: Vec2) -> None:
         """Straight at ``target`` if it is on this road, else onto the
         shortest road route to it (never through a doorway). With no
         route (it is on a road piece it cannot reach), the original's own
         choice keeps it walking."""
-        towards = self._straight(c, target)
+        towards = self.world.paths.straight_way(c.pos, target)
         doors = {d.direction for d in self.world.door_at(c.pos)}
         if towards is None:
             towards = self.router.best_exit(self.world.paths, c.pos, target, c.home, avoid=doors)

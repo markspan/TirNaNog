@@ -26,14 +26,33 @@ import re
 from collections import Counter
 
 from . import addresses as A
+from .actions import (
+    CAVE_KINDS,
+    action_kinds,
+    read_cave_quests,
+    read_object_at,
+    read_stamps,
+    read_texts,
+    wight_ward,
+)
 from .checks import border_check
 from .frames import AREA_RAW, COMPASS, UNIT, Frame, frames_for, snap
-from .actions import (CAVE_KINDS, action_kinds, read_cave_quests, read_object_at,
-                      read_stamps, read_texts, wight_ward)
 from .memory import Memory
-from .records import (EXIT_AREA_DOOR, EXIT_CAVE, Area, Exit, ObjectRecord, read_areas,
-                      read_exits, read_objects, read_scenery_items, read_sidhe,
-                      read_strings, read_treasures, bitmap_width)
+from .records import (
+    EXIT_AREA_DOOR,
+    EXIT_CAVE,
+    Area,
+    Exit,
+    ObjectRecord,
+    bitmap_width,
+    read_areas,
+    read_exits,
+    read_objects,
+    read_scenery_items,
+    read_sidhe,
+    read_strings,
+    read_treasures,
+)
 
 # The room template of caves and passages (0x8976, 0x898B), in half values.
 ROOM_AXIS, ROOM_START, CAVE_END = 50, 50, 98      # the corridor's road

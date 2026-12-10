@@ -25,7 +25,9 @@ from typing import Any, Iterable
 
 from tirnanog.config import DEFAULT, EditorSettings
 from tirnanog.geometry import Facing, Vec2
+from tirnanog.grouping import connected_groups
 from tirnanog.world.paths import EPS, PathNetwork, Segment
+
 from .document import ID_KINDS, POINT_KINDS, MapDocument, Ref, num, point
 from .schema import ACTION_TEMPLATES
 
@@ -84,14 +86,15 @@ def _dedupe(line: list[list]) -> list[list]:
     return out
 
 
+def line_segments(line: list) -> list[Segment]:
+    """The road pieces of one polyline (diagonal and empty ones skipped)."""
+    return [Segment(Vec2.from_seq(a), Vec2.from_seq(b))
+            for a, b in zip(line, line[1:]) if _aligned(a, b) and not _same(a, b)]
+
+
 def segments(doc: MapDocument) -> list[Segment]:
     """Every road piece of the document (diagonal ones skipped)."""
-    segs = []
-    for line in doc.data.get("paths", []):
-        for a, b in zip(line, line[1:]):
-            if _aligned(a, b) and not _same(a, b):
-                segs.append(Segment(Vec2.from_seq(a), Vec2.from_seq(b)))
-    return segs
+    return [seg for line in doc.data.get("paths", []) for seg in line_segments(line)]
 
 
 def network(doc: MapDocument) -> PathNetwork:
@@ -582,29 +585,14 @@ def add_portal(doc: MapDocument, a: XY, b: XY, dir_a: str | None = None,
 def _components(doc: MapDocument) -> list[set[int]]:
     """Roads grouped by what is joined up without doors (indexes into paths)."""
     paths = doc.data.get("paths", [])
-    nets = [PathNetwork([Segment(Vec2.from_seq(a), Vec2.from_seq(b))
-                         for a, b in zip(line, line[1:]) if _aligned(a, b) and not _same(a, b)])
-            for line in paths]
-    parent = list(range(len(paths)))
+    nets = [network_of(line) for line in paths]
 
-    def root(i: int) -> int:
-        """Union-find root of road ``i``."""
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
+    def joined(i: int, j: int) -> bool:
+        """True if a point of either road lies on the other."""
+        return (any(nets[j].contains(Vec2.from_seq(p)) for p in paths[i])
+                or any(nets[i].contains(Vec2.from_seq(p)) for p in paths[j]))
 
-    for i, line in enumerate(paths):
-        for j in range(i + 1, len(paths)):
-            if root(i) == root(j):
-                continue
-            if any(nets[j].contains(Vec2.from_seq(p)) for p in line) or \
-                    any(nets[i].contains(Vec2.from_seq(p)) for p in paths[j]):
-                parent[root(i)] = root(j)
-    groups: dict[int, set[int]] = {}
-    for i in range(len(paths)):
-        groups.setdefault(root(i), set()).add(i)
-    return list(groups.values())
+    return [set(group) for group in connected_groups(len(paths), joined)]
 
 
 def overworld_bounds(doc: MapDocument) -> tuple[float, float, float, float] | None:
@@ -633,8 +621,7 @@ def overworld_bounds(doc: MapDocument) -> tuple[float, float, float, float] | No
 
 def network_of(line: list) -> PathNetwork:
     """One road as a network of its own."""
-    return PathNetwork([Segment(Vec2.from_seq(a), Vec2.from_seq(b))
-                        for a, b in zip(line, line[1:]) if _aligned(a, b) and not _same(a, b)])
+    return PathNetwork(line_segments(line))
 
 
 def free_slot(doc: MapDocument, w: float, h: float,

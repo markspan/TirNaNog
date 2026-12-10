@@ -34,6 +34,7 @@ from typing import Callable
 import pygame
 
 from tirnanog.config import DEFAULT, Settings
+
 from . import ops, play
 from .checks import ERROR, Problem, check
 from .document import MapDocument, Ref

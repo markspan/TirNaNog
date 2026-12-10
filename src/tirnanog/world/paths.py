@@ -17,9 +17,9 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Iterable
+from typing import Callable, Iterable, Protocol
 
-from ..geometry import Facing, Vec2
+from ..geometry import STEP, Facing, Vec2
 
 EPS = 1e-6
 """Tolerance for "on the same line" and "at the same point"."""
@@ -51,6 +51,23 @@ class Segment:
     def is_horizontal(self) -> bool:
         """True for an east-west segment."""
         return abs(self.a.y - self.b.y) <= EPS
+
+    def closest_point(self, p: Vec2) -> Vec2:
+        """The point of the segment nearest ``p``."""
+        lo_x, hi_x = sorted((self.a.x, self.b.x))
+        lo_y, hi_y = sorted((self.a.y, self.b.y))
+        return Vec2(min(max(p.x, lo_x), hi_x), min(max(p.y, lo_y), hi_y))
+
+    def distance(self, p: Vec2) -> float:
+        """How far ``p`` is from the segment."""
+        return self.closest_point(p).distance(p)
+
+    def touches(self, other: Segment, eps: float = EPS) -> bool:
+        """True if the two segments share a point (cross, meet or overlap)."""
+        return (min(self.a.x, self.b.x) <= max(other.a.x, other.b.x) + eps
+                and min(other.a.x, other.b.x) <= max(self.a.x, self.b.x) + eps
+                and min(self.a.y, self.b.y) <= max(other.a.y, other.b.y) + eps
+                and min(other.a.y, other.b.y) <= max(self.a.y, self.b.y) + eps)
 
 
 JUNCTION_OVERHANG = 0.5       # world units a road is drawn past a junction
@@ -96,6 +113,14 @@ def with_overhang(segments: Iterable[Segment],
             b = b + step
         out.append(Segment(a, b))
     return out
+
+
+class Walker(Protocol):
+    """Anything :meth:`PathNetwork.walk` can move: a creature or a Sidhe."""
+
+    pos: Vec2
+    heading: Facing
+    stride: float
 
 
 def _merge(intervals: list[tuple[float, float]]) -> list[tuple[float, float]]:
@@ -266,21 +291,44 @@ class PathNetwork:
             return p, 0.0
         return (p + direction.vector * travelled).snapped(), travelled
 
+    def straight_way(self, src: Vec2, dst: Vec2, reach: float = float("inf")) -> Facing | None:
+        """The way from ``src`` to ``dst`` if both lie on one straight road
+        with nothing but road between them, no farther apart than ``reach``;
+        else None (also when they coincide)."""
+        rel = dst - src
+        dist = rel.length()
+        if dist < EPS or dist > reach:
+            return None
+        if abs(rel.y) < EPS:
+            way = Facing.EAST if rel.x > 0 else Facing.WEST
+        elif abs(rel.x) < EPS:
+            way = Facing.NORTH if rel.y > 0 else Facing.SOUTH
+        else:
+            return None
+        return way if self.travel_limit(src, way) >= dist - EPS else None
+
+    def walk(self, walker: Walker, distance: float, choose: Callable[[], None]) -> None:
+        """Walk ``walker`` up to ``distance`` along its heading, calling
+        ``choose`` at every node (and wherever the road ends) to set a new
+        heading. Stops early where ``choose`` leaves it facing no road."""
+        while distance > EPS:
+            walker.pos, moved = self.step(walker.pos, walker.heading, distance,
+                                          stop_at_nodes=True)
+            distance -= moved
+            walker.stride += moved / STEP
+            if walker.pos in self.nodes or moved <= EPS:
+                choose()
+                if moved <= EPS and self.travel_limit(walker.pos, walker.heading) <= EPS:
+                    return
+
     def exits(self, p: Vec2) -> list[Facing]:
         """All directions in which one can leave ``p``."""
         return [f for f in Facing if self.travel_limit(p, f) > EPS]
 
     def nearest_point(self, p: Vec2) -> Vec2 | None:
         """The point on the roads closest to ``p`` (None without roads)."""
-        best, best_d = None, float("inf")
-        for s in self._segments:
-            lo_x, hi_x = sorted((s.a.x, s.b.x))
-            lo_y, hi_y = sorted((s.a.y, s.b.y))
-            q = Vec2(min(max(p.x, lo_x), hi_x), min(max(p.y, lo_y), hi_y))
-            d = q.distance(p)
-            if d < best_d:
-                best, best_d = q, d
-        return best
+        points = (s.closest_point(p) for s in self._segments)
+        return min(points, key=p.distance, default=None)
 
     def contains(self, p: Vec2) -> bool:
         """True if ``p`` lies on a road."""

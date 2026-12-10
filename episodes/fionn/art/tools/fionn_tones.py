@@ -17,9 +17,8 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from skimage.morphology import skeletonize
-
 from fionn_convert import FEET, FIGURE_H, FRAME_H, FRAME_W, TOP, masks
+from skimage.morphology import skeletonize
 
 INK_PARTS = {"hair", "stocking", "garter", "belt", "lining"}
 

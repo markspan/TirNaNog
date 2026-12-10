@@ -13,6 +13,7 @@ import math
 import pygame
 
 from tirnanog.geometry import Facing
+
 from . import ops
 from .document import MapDocument, Ref
 from .view import Viewport

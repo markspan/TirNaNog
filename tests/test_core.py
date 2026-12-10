@@ -9,10 +9,9 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 import pytest
 
 from tirnanog.config import DEFAULT
-from tirnanog.input import Action
 from tirnanog.game import Simulation
 from tirnanog.geometry import Facing, Vec2
-from tirnanog.input import InputState
+from tirnanog.input import Action, InputState
 from tirnanog.render.projection import clip_depth, project
 from tirnanog.save import restore, snapshot
 from tirnanog.world.loader import load_world

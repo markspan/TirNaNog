@@ -25,8 +25,14 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
-from roadfilter import (merge_collinear, prune, road_colour, segments, snap,  # noqa: E402
-                        stripe_response)
+from roadfilter import (  # noqa: E402
+    merge_collinear,
+    prune,
+    road_colour,
+    segments,
+    snap,
+    stripe_response,
+)
 
 ROI = np.array([(178, 900), (1535, 900), (1335, 212), (415, 212)], np.int32)
 

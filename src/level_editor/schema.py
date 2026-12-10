@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from tirnanog.geometry import Facing
+
 from .document import num
 
 

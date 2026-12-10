@@ -26,15 +26,15 @@ from .render.palette import SPECTRUM
 from .render.perspective import PerspectiveRenderer
 from .render.sprites import SpriteBank
 from .save import load_game, save_game
+from .systems.actions import ActionSystem
 from .systems.ai import CreatureAI
 from .systems.combat import MODELS, CombatSystem
+from .systems.exploration import ExplorationSystem
 from .systems.inventory import InventorySystem
 from .systems.movement import MovementSystem
 from .systems.rules import MAIN_QUEST, RuleSystem
 from .systems.sidhe import SidheSystem
 from .systems.traps import TrapSystem
-from .systems.actions import ActionSystem
-from .systems.exploration import ExplorationSystem
 from .world.loader import load_world
 from .world.model import World
 

@@ -20,6 +20,7 @@ from tirnanog.config import DEFAULT, Settings
 from tirnanog.game import Simulation
 from tirnanog.geometry import Facing, Vec2
 from tirnanog.world.loader import world_from_dict
+
 from .document import MapDocument
 
 

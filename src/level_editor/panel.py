@@ -15,6 +15,7 @@ from typing import Any, Callable
 import pygame
 
 from tirnanog.geometry import Facing
+
 from . import ops
 from .checks import ERROR, Problem
 from .document import MapDocument, Ref

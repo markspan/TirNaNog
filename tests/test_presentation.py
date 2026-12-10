@@ -9,13 +9,13 @@ import pytest
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
+from test_sidhe import make, run
+
 from tirnanog.audio import DROP, PICK_UP, WARNING, square_wave
 from tirnanog.config import DEFAULT, ORIGINAL_TIMING
 from tirnanog.events import SidheWarning
 from tirnanog.geometry import Facing, Vec2
 from tirnanog.render.hud import compass_layout
-
-from test_sidhe import make, run
 
 
 def test_beeps_follow_the_rom_beeper_formula():
@@ -67,6 +67,7 @@ def test_the_road_stays_on_screen_while_the_hero_walks_to_a_door():
 
 def test_the_map_shows_the_heros_place_and_follows_him():
     import pygame
+
     from tirnanog.render.fonts import BitmapFont
     from tirnanog.render.mapview import HERO_COLOUR, MapView, places
     from tirnanog.world.loader import world_from_dict
@@ -114,6 +115,7 @@ def test_the_map_knows_only_what_has_been_on_screen():
 
 def test_the_comma_key_asks_for_the_whole_map():
     import pygame
+
     from tirnanog.input import Action, InputMapper
     pygame.display.init()
     pygame.display.set_mode((8, 8))
@@ -141,6 +143,7 @@ def test_areas_that_border_each_other_make_one_map():
 
 def test_road_seen_while_walking_is_added_to_the_map_as_a_redraw_would_show_it():
     import pygame
+
     from tirnanog.game import Simulation
     from tirnanog.input import Action, InputState
     from tirnanog.render.fonts import BitmapFont
@@ -167,6 +170,7 @@ ORIGINAL = Path(".tnn_cache/original_world.json")
                     reason="needs the art and map extracted from your TAP")
 def test_a_thrust_holds_the_selected_object_out_in_front():
     import pygame
+
     from tirnanog.game import Simulation
     from tirnanog.input import Action, InputState
     from tirnanog.render.sprites import SpriteBank

@@ -23,6 +23,7 @@ from tirnanog.systems.actions import ActionSystem
 from tirnanog.world.loader import build_world
 from tirnanog.world.model import World
 from tirnanog.world.validate import problems
+
 from .document import MapDocument, Ref
 from .schema import ACTION_TEMPLATES
 

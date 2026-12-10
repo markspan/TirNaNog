@@ -41,6 +41,7 @@ import pygame
 
 from ..config import DEFAULT, MapWindow
 from ..geometry import STEP, Facing, Vec2
+from ..grouping import connected_groups
 from ..world.model import DOOR_DEPTH, Region, World
 from ..world.paths import Segment
 from .fonts import Font
@@ -86,32 +87,7 @@ class Place:
 
     def distance(self, p: Vec2) -> float:
         """How far ``p`` is from the nearest of these roads."""
-        return min((_segment_distance(s, p) for s in self.segments), default=float("inf"))
-
-
-def _segment_distance(s: Segment, p: Vec2) -> float:
-    """Distance from ``p`` to the axis-aligned segment ``s``."""
-    x = min(max(p.x, min(s.a.x, s.b.x)), max(s.a.x, s.b.x))
-    y = min(max(p.y, min(s.a.y, s.b.y)), max(s.a.y, s.b.y))
-    return Vec2(x, y).distance(p)
-
-
-class _Groups:
-    """Union-find over ``n`` items."""
-
-    def __init__(self, n: int) -> None:
-        self.parent = list(range(n))
-
-    def root(self, i: int) -> int:
-        """The representative of ``i``'s group."""
-        while self.parent[i] != i:
-            self.parent[i] = self.parent[self.parent[i]]
-            i = self.parent[i]
-        return i
-
-    def join(self, i: int, j: int) -> None:
-        """Put ``i`` and ``j`` in one group."""
-        self.parent[self.root(i)] = self.root(j)
+        return min((s.distance(p) for s in self.segments), default=float("inf"))
 
 
 def places(world: World) -> list[Place]:
@@ -119,14 +95,9 @@ def places(world: World) -> list[Place]:
     a stretch of edge, not just a corner) with the roads in them; roads
     in no area are grouped by the roads they join."""
     regions = list(world.regions)
-    groups = _Groups(len(regions))
-    for i, a in enumerate(regions):
-        for j in range(i + 1, len(regions)):
-            if _border(a, regions[j]):
-                groups.join(i, j)
-    by_root: dict[int, tuple[list[Region], list[Segment]]] = {}
-    for i, r in enumerate(regions):
-        by_root.setdefault(groups.root(i), ([], []))[0].append(r)
+    areas = connected_groups(len(regions), lambda i, j: _border(regions[i], regions[j]))
+    area_of = {i: k for k, group in enumerate(areas) for i in group}
+    roads: list[list[Segment]] = [[] for _ in areas]
     loose: list[Segment] = []
     for seg in world.segments:
         mid = (seg.a + seg.b) * 0.5
@@ -134,17 +105,10 @@ def places(world: World) -> list[Place]:
         if i is None:
             loose.append(seg)
         else:
-            by_root[groups.root(i)][1].append(seg)
-    found = [_place(rs, segs) for rs, segs in by_root.values()]
-    roads = _Groups(len(loose))
-    for i, a in enumerate(loose):
-        for j in range(i + 1, len(loose)):
-            if _touch(a, loose[j]):
-                roads.join(i, j)
-    by_road: dict[int, list[Segment]] = {}
-    for i, seg in enumerate(loose):
-        by_road.setdefault(roads.root(i), []).append(seg)
-    return found + [_place([], segs) for segs in by_road.values()]
+            roads[area_of[i]].append(seg)
+    found = [_place([regions[i] for i in group], segs) for group, segs in zip(areas, roads)]
+    joined = connected_groups(len(loose), lambda i, j: loose[i].touches(loose[j]))
+    return found + [_place([], [loose[i] for i in group]) for group in joined]
 
 
 def _place(regions: list[Region], segments: list[Segment]) -> Place:
@@ -159,14 +123,6 @@ def _border(a: Region, b: Region, eps: float = 1e-3) -> bool:
     overlap_x = min(a.x1, b.x1) - max(a.x0, b.x0)
     overlap_y = min(a.y1, b.y1) - max(a.y0, b.y0)
     return (overlap_x > eps and overlap_y >= -eps) or (overlap_y > eps and overlap_x >= -eps)
-
-
-def _touch(a: Segment, b: Segment, eps: float = 1e-6) -> bool:
-    """True if two axis-aligned segments share a point."""
-    return (min(a.a.x, a.b.x) <= max(b.a.x, b.b.x) + eps
-            and min(b.a.x, b.b.x) <= max(a.a.x, a.b.x) + eps
-            and min(a.a.y, a.b.y) <= max(b.a.y, b.b.y) + eps
-            and min(b.a.y, b.b.y) <= max(a.a.y, a.b.y) + eps)
 
 
 class MapView:

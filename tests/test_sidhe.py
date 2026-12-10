@@ -7,11 +7,10 @@ import os
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 from tirnanog.config import DEFAULT
-from tirnanog.input import Action
 from tirnanog.events import Message
 from tirnanog.game import Simulation
 from tirnanog.geometry import Facing, Vec2
-from tirnanog.input import InputState
+from tirnanog.input import Action, InputState
 from tirnanog.world.loader import world_from_dict
 
 # A plain with a main road and two side roads north; a second area east.

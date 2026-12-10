@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections import defaultdict
 from pathlib import Path
+
+from tirnanog.geometry import Vec2
+from tirnanog.grouping import connected_groups
+from tirnanog.world.paths import Segment
 
 PX_PER_UNIT = 6.0        # ~250 x 130 units for the main map
 QUANTUM = 0.5
@@ -99,32 +102,11 @@ def build(data: dict) -> dict:
     }
 
 
-def components(paths) -> int:
-    """Number of connected road components (union-find over touching segments)."""
-    parent = list(range(len(paths)))
-
-    def find(i):
-        """Union-find root of ``i`` (with path halving)."""
-        while parent[i] != i:
-            parent[i] = parent[parent[i]]
-            i = parent[i]
-        return i
-
-    def touch(a, b, eps=1e-6):
-        """True if segments ``a`` and ``b`` touch or overlap."""
-        (ax0, ay0), (ax1, ay1) = a
-        (bx0, by0), (bx1, by1) = b
-        return (min(ax0, ax1) - eps <= max(bx0, bx1) and min(bx0, bx1) - eps <= max(ax0, ax1)
-                and min(ay0, ay1) - eps <= max(by0, by1) and min(by0, by1) - eps <= max(ay0, ay1))
-
-    for i in range(len(paths)):
-        for j in range(i + 1, len(paths)):
-            if touch(paths[i], paths[j]):
-                parent[find(i)] = find(j)
-    sizes = defaultdict(int)
-    for i in range(len(paths)):
-        sizes[find(i)] += 1
-    return sorted(sizes.values(), reverse=True)
+def components(paths: list[list[list[float]]]) -> list[int]:
+    """Sizes of the connected road components, largest first."""
+    segs = [Segment(Vec2.from_seq(a), Vec2.from_seq(b)) for a, b in paths]
+    groups = connected_groups(len(segs), lambda i, j: segs[i].touches(segs[j]))
+    return sorted((len(g) for g in groups), reverse=True)
 
 
 def main() -> None:

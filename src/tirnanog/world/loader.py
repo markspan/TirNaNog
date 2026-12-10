@@ -50,8 +50,20 @@ from pathlib import Path
 from typing import Any
 
 from ..geometry import Facing, Vec2
-from .model import (Action, Anchor, Creature, Door, Hero, Item, Prop, Region, Rule,
-                    Scenery, SceneryDoor, World)
+from .model import (
+    Action,
+    Anchor,
+    Creature,
+    Door,
+    Hero,
+    Item,
+    Prop,
+    Region,
+    Rule,
+    Scenery,
+    SceneryDoor,
+    World,
+)
 from .paths import Segment
 from .validate import validate
 
@@ -75,13 +87,6 @@ def _polyline(points: list[list[float]]) -> list[Segment]:
     return [Segment(a, b) for a, b in zip(pts, pts[1:])]
 
 
-def _dist_to_segment(p: Vec2, s: Segment) -> float:
-    """Distance from ``p`` to the nearest point of segment ``s``."""
-    lo_x, hi_x = sorted((s.a.x, s.b.x))
-    lo_y, hi_y = sorted((s.a.y, s.b.y))
-    return p.distance(Vec2(min(max(p.x, lo_x), hi_x), min(max(p.y, lo_y), hi_y)))
-
-
 def _scatter(spec: Data, segments: list[Segment]) -> list[Prop]:
     """Place ``count`` props at random in a rectangle, off the roads.
 
@@ -95,7 +100,7 @@ def _scatter(spec: Data, segments: list[Segment]) -> list[Prop]:
     while len(props) < spec["count"] and attempts < spec["count"] * 20:
         attempts += 1
         p = Vec2(rng.uniform(x0, x1), rng.uniform(y0, y1))
-        if all(_dist_to_segment(p, s) >= min_off for s in segments):
+        if all(s.distance(p) >= min_off for s in segments):
             props.append(Prop(spec["kind"], p, rng.uniform(0.8, 1.25)))
     return props
 

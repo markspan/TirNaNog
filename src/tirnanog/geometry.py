@@ -10,9 +10,9 @@ Coordinate convention: +x is east, +y is north (mathematical, not screen).
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from enum import IntEnum
-import math
 
 #: The original's map unit in world units: one step of the hero, one
 #: frame of a walking animation, 4 pixels on the stage.

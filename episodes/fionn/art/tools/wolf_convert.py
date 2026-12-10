@@ -22,11 +22,11 @@ on its own paws. Output per frame: 0 transparent, 1 paper, 2 ink.
 """
 from __future__ import annotations
 
+from pathlib import Path
+
 import cv2
 import numpy as np
 from skimage.morphology import skeletonize
-
-from pathlib import Path
 
 SRC = str(Path(__file__).resolve().parents[1] / "source" / "wolf_walk.png")
 YS, XS = [0, 362, 770, 1182, 1601], [0, 497, 993]

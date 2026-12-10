@@ -14,25 +14,9 @@ from __future__ import annotations
 import random
 
 from ..config import DEFAULT, Settings
-from ..geometry import STEP, Facing
+from ..geometry import Facing
 from ..world.model import Creature, World
 from ..world.paths import EPS
-
-
-def direction_to(world: World, c: Creature, sight: float) -> Facing | None:
-    """The way to the hero if he is on ``c``'s road within ``sight`` with
-    nothing but road between them, else None."""
-    rel = world.hero.pos - c.pos
-    dist = rel.length()
-    if dist > sight or dist < EPS:
-        return None
-    if abs(rel.y) < EPS:
-        d = Facing.EAST if rel.x > 0 else Facing.WEST
-    elif abs(rel.x) < EPS:
-        d = Facing.NORTH if rel.y > 0 else Facing.SOUTH
-    else:
-        return None
-    return d if world.paths.travel_limit(c.pos, d) >= dist - EPS else None
 
 
 class CreatureAI:
@@ -61,7 +45,8 @@ class CreatureAI:
         one protected against ``c``, goes unseen."""
         if self.world.hero_invisible() or self.world.hero_protected_from(c):
             return None
-        return direction_to(self.world, c, self.rules.sight if c.sight is None else c.sight)
+        sight = self.rules.sight if c.sight is None else c.sight
+        return self.world.paths.straight_way(c.pos, self.world.hero.pos, sight)
 
     def _think(self, c: Creature) -> None:
         """Chase the hero if hostile, flee if daunted, else keep going."""
@@ -84,14 +69,7 @@ class CreatureAI:
             if gap < self.rules.stop_gap:
                 return
             distance = min(distance, max(0.0, gap - self.rules.stop_gap))
-        while distance > EPS:
-            c.pos, moved = net.step(c.pos, c.heading, distance, stop_at_nodes=True)
-            distance -= moved
-            c.stride += moved / STEP
-            if c.pos in net.nodes or moved <= EPS:
-                self._choose_exit(c)
-                if moved <= EPS and net.travel_limit(c.pos, c.heading) <= EPS:
-                    return
+        net.walk(c, distance, lambda: self._choose_exit(c))
 
     def _choose_exit(self, c: Creature) -> None:
         """At a node: pick a way at random, not back and not through a door

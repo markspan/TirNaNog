@@ -9,10 +9,9 @@ os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 import pytest
 
-from tirnanog.input import Action
 from tirnanog.game import Simulation
 from tirnanog.geometry import Vec2
-from tirnanog.input import InputState
+from tirnanog.input import Action, InputState
 from tirnanog.systems.combat import RpgModel, elo_p
 from tirnanog.world.loader import world_from_dict
 
