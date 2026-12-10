@@ -33,8 +33,6 @@ from .schema import ACTION_TEMPLATES
 
 XY = tuple[float, float]
 
-POS_KINDS = ("doors", "creatures", "items", "props", "scenery", "actions", "anchors")
-"""Kinds placed by a ``pos`` point."""
 
 RECT_KEYS = {"regions": "rect", "actions": "zone", "scatter": "rect"}
 """Kinds with a rectangle, and its key."""

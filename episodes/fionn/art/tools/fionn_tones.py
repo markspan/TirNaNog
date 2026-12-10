@@ -1,6 +1,6 @@
 """Part-aware conversion of Mark's Fionn drawing to game frames.
 
-The original hero reads at 52 px because it is designed in masses (solid
+The original hero reads at its size because it is designed in masses (solid
 ink hair and trousers against outlined skin and cloth), not because every
 line survives. So:
 
@@ -11,7 +11,8 @@ line survives. So:
 3. each part has a tone: solid ink or paper,
 4. keep only the lines that separate *different* parts; folds and pleats
    inside one part are dropped,
-5. reduce to 48 x 56 by area averaging and threshold.
+5. reduce to the frame size (:data:`fionn_convert.FRAME_W` x ``FRAME_H``)
+   by area averaging and threshold.
 """
 from __future__ import annotations
 

@@ -19,9 +19,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterator
 
-LIST_KINDS = ("paths", "regions", "doors", "creatures", "items", "props", "scenery",
-              "actions", "anchors", "rules", "scatter")
-"""Top-level keys holding a list of records, one kind of thing each."""
 
 POINT_KINDS = ("gateway", "altar")
 """Top-level keys holding a single place."""
