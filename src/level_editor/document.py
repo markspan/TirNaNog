@@ -47,6 +47,20 @@ class Ref:
         """The whole record (a road rather than one of its corners)."""
         return Ref(self.kind, self.index)
 
+    @property
+    def corner(self) -> int:
+        """``vertex``, for operations on a road corner."""
+        if self.vertex is None:
+            raise ValueError(f"{self} is not a road corner")
+        return self.vertex
+
+    @property
+    def piece(self) -> int:
+        """``segment``, for operations on a road piece."""
+        if self.segment is None:
+            raise ValueError(f"{self} is not a road piece")
+        return self.segment
+
 
 def num(v: float) -> int | float:
     """``v`` as JSON likes it: an int when whole, else a float rounded to
@@ -152,7 +166,7 @@ class MapDocument:
 
     def ids(self, kind: str) -> set[str]:
         """Every id used by records of ``kind``."""
-        return {r.get("id") for r in self.data.get(kind, []) if isinstance(r, dict)}
+        return {r["id"] for r in self.data.get(kind, []) if isinstance(r, dict) and "id" in r}
 
     def find(self, kind: str, ident: str) -> Ref | None:
         """The record of ``kind`` with id (or, for regions, name) ``ident``."""

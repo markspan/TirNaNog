@@ -68,7 +68,7 @@ class SidheSystem:
             if self.world.hero.dead_for > 0 and not c.leading:
                 self._roam(c, dt)
                 continue
-            target = Vec2.from_seq(c.leads["to"]) if c.leading else self.world.hero.pos
+            target = c.leads.to if c.leads and c.leading else self.world.hero.pos
             self._walk(c, dt, target)
             if c.leading:
                 self._lead(c, target)
@@ -115,13 +115,13 @@ class SidheSystem:
 
     def _charmed(self, c: Creature) -> bool:
         """True if the hero carries what makes ``c`` lead instead of kill."""
-        return bool(c.leads) and c.leads["charm"] in self.world.carried_tags()
+        return c.leads is not None and c.leads.charm in self.world.carried_tags()
 
     def _lead(self, c: Creature, target: Vec2) -> None:
         """Once it reaches the end of its walk it starts again (0x837F)."""
-        if c.pos.distance(target) < EPS:
+        if c.leads and c.pos.distance(target) < EPS:
             c.leading = False
-            c.pos = Vec2.from_seq(c.leads["restart"]).snapped()
+            c.pos = c.leads.restart.snapped()
 
     def _touching(self, c: Creature) -> bool:
         """True if ``c`` is close enough to kill the hero."""

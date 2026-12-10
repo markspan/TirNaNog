@@ -6,6 +6,7 @@ Pygame-free, so the arithmetic is tested headless.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 
@@ -21,7 +22,7 @@ class Viewport:
     min_zoom: float = 0.25
     max_zoom: float = 200.0
 
-    def to_screen(self, p: tuple[float, float]) -> tuple[float, float]:
+    def to_screen(self, p: Sequence[float]) -> tuple[float, float]:
         """Window pixel of world point ``p``."""
         x, y, w, h = self.rect
         return (x + w / 2 + (p[0] - self.center[0]) * self.zoom,

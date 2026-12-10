@@ -41,7 +41,7 @@ def load_tap(tap_path: Path) -> bytearray:
 class Memory:
     """Read-only access to a memory image: bytes, words and strings."""
 
-    def __init__(self, image: bytes) -> None:
+    def __init__(self, image: bytes | bytearray) -> None:
         """Wrap a 64 KiB memory ``image``."""
         self.m = image
 

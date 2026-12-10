@@ -183,7 +183,7 @@ def _door_tunnel(_: int) -> pygame.Surface:
     return s
 
 
-def _icon(color: str, shape: Callable[[pygame.Surface, tuple], None]) -> Painter:
+def _icon(color: str, shape: Callable[[pygame.Surface, tuple], object]) -> Painter:
     """A painter for a 12x12 item icon drawn by ``shape`` in ``color``."""
     def paint(_: int) -> pygame.Surface:
         """Paint the icon (every frame is the same)."""

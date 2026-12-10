@@ -77,9 +77,10 @@ class Beeper:
     def __init__(self, bus: EventBus, settings: Audio = DEFAULT.audio) -> None:
         """Listen on ``bus``; silent if sound is off or no device opens."""
         self.sounds: dict[Beep, pygame.mixer.Sound] = {}
-        if not settings.enabled or not self._open(settings):
+        mixer = self._open(settings) if settings.enabled else None
+        if mixer is None:
             return
-        rate, _, channels = pygame.mixer.get_init()
+        rate, _, channels = mixer
         for beep in BEEPS.values():
             wave = square_wave(beep, rate, channels, settings.volume)
             self.sounds[beep] = pygame.mixer.Sound(buffer=wave.tobytes())
@@ -89,14 +90,16 @@ class Beeper:
         bus.subscribe(ItemDropped, lambda _: self.play(DROP))
 
     @staticmethod
-    def _open(settings: Audio) -> bool:
-        """Open the mixer for signed 16-bit samples; False if impossible."""
+    def _open(settings: Audio) -> tuple[int, int, int] | None:
+        """Open the mixer for signed 16-bit samples; its (rate, format,
+        channels), or None if impossible."""
         try:
             if pygame.mixer.get_init() is None:
                 pygame.mixer.init(settings.sample_rate, -16, 1)
-            return pygame.mixer.get_init()[1] == -16
+            mixer = pygame.mixer.get_init()
+            return mixer if mixer is not None and mixer[1] == -16 else None
         except pygame.error:
-            return False
+            return None
 
     def play(self, beep: Beep) -> None:
         """Sound ``beep`` now, if sound is available."""

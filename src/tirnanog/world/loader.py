@@ -48,7 +48,7 @@ import json
 import random
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, overload
 
 from ..geometry import Facing, Vec2
 from .model import (
@@ -58,6 +58,7 @@ from .model import (
     Door,
     Hero,
     Item,
+    Lead,
     Prop,
     Region,
     Rule,
@@ -76,10 +77,20 @@ def _vec(d: Data, key: str) -> Vec2 | None:
     return Vec2.from_seq(d[key]) if d.get(key) is not None else None
 
 
+@overload
+def _facing(d: Data, key: str, default: str) -> Facing: ...
+@overload
+def _facing(d: Data, key: str, default: None = None) -> Facing | None: ...
 def _facing(d: Data, key: str, default: str | None = None) -> Facing | None:
     """``d[key]`` as a direction, or ``default`` (None if not given)."""
     text = d.get(key) or default
     return Facing.parse(text) if text else None
+
+
+def _compass(letters: list[str]) -> tuple[Facing, Facing, Facing, Facing]:
+    """An action's local north, east, south and west as world directions."""
+    north, east, south, west = (Facing.parse(c) for c in letters)
+    return north, east, south, west
 
 
 def _polyline(points: list[list[float]]) -> list[Segment]:
@@ -120,19 +131,25 @@ def parse_item(d: Data) -> Item:
 
 
 _CREATURE_FIELDS = ("hostile", "sight", "speed", "wants", "gives", "says", "sprite",
-                    "guard", "rating", "hunts", "leads")
+                    "guard", "rating", "hunts")
+
+
+def _lead(d: Data) -> Lead:
+    """A Sidhe's ``leads`` record."""
+    return Lead(d["charm"], Vec2.from_seq(d["to"]), Vec2.from_seq(d["restart"]))
 
 
 def parse_creature(d: Data) -> Creature:
     """A creature record."""
     return Creature(id=d["id"], name=d["name"], pos=Vec2.from_seq(d["pos"]),
                     heading=_facing(d, "heading", "E"), tags=frozenset(d.get("tags", [])),
+                    leads=_lead(d["leads"]) if d.get("leads") else None,
                     **{k: d[k] for k in _CREATURE_FIELDS if k in d})
 
 
 def parse_door(d: Data) -> Door:
     """A door record."""
-    return Door(id=d["id"], pos=Vec2.from_seq(d["pos"]), direction=_facing(d, "direction"),
+    return Door(id=d["id"], pos=Vec2.from_seq(d["pos"]), direction=Facing.parse(d["direction"]),
                 target=Vec2.from_seq(d["target"]),
                 target_facing=_facing(d, "target_facing"),
                 exit_heading=_facing(d, "exit_heading"),
@@ -154,7 +171,7 @@ def parse_rule(d: Data) -> Rule:
 
 def parse_scenery_door(d: Data) -> SceneryDoor:
     """A door in a scenery row."""
-    return SceneryDoor(item=d["item"], facing=_facing(d, "facing"), bitmap=d["bitmap"],
+    return SceneryDoor(item=d["item"], facing=Facing.parse(d["facing"]), bitmap=d["bitmap"],
                        door=d.get("door", ""), lock=d.get("lock", 0),
                        hidden=d.get("hidden", False), at=_vec(d, "at"))
 
@@ -170,7 +187,8 @@ def parse_scenery(d: Data) -> Scenery:
 
 def parse_region(d: Data) -> Region:
     """A region record."""
-    return Region(d["name"], *d["rect"], style=d.get("style"))
+    x0, y0, x1, y1 = d["rect"]
+    return Region(d["name"], x0, y0, x1, y1, style=d.get("style"))
 
 
 _ACTION_KEYS = ("id", "kind", "pos", "zone", "compass")
@@ -179,7 +197,7 @@ _ACTION_KEYS = ("id", "kind", "pos", "zone", "compass")
 def parse_action(d: Data) -> Action:
     """An action record; keys beyond the common ones are its data."""
     return Action(id=d["id"], kind=d["kind"], pos=Vec2.from_seq(d["pos"]),
-                  zone=tuple(d["zone"]), compass=tuple(Facing.parse(c) for c in d["compass"]),
+                  zone=tuple(d["zone"]), compass=_compass(d["compass"]),
                   data={k: v for k, v in d.items() if k not in _ACTION_KEYS})
 
 

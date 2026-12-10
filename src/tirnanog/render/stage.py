@@ -110,7 +110,7 @@ class StageRenderer:
             bottom = STAGE_Y + STAGE_H - (5 if beyond < 6 else (int(beyond) - 2) * 4)
             if s.items:
                 self._row(world, s, half, bottom, view)
-            else:
+            elif s.bitmap is not None:
                 self.layer.standing(s.bitmap, view.screen_x(s.pos), bottom, s.flip)
 
     def _row(self, world: World, s: Scenery, half: float, bottom: float,

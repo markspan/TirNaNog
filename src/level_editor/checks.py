@@ -19,6 +19,7 @@ from collections import Counter
 from dataclasses import dataclass
 
 from tirnanog.config import DEFAULT, Settings
+from tirnanog.events import EventBus
 from tirnanog.geometry import Facing, Vec2
 from tirnanog.systems.actions import ActionSystem
 from tirnanog.world.loader import build_world
@@ -139,12 +140,9 @@ def _hints(doc: MapDocument, world: World, settings: Settings) -> list[Problem]:
         if c.hunts and c.home not in names:
             out.append(Problem(f"Sidhe {c.id} has no home region (it stands outside every "
                                f"region and never hunts)", WARNING, ref))
-        if c.leads:
-            for key in ("to", "restart"):
-                at = c.leads.get(key)
-                if at is None:
-                    out.append(Problem(f"creature {c.id} leads without {key!r}", ERROR, ref))
-                elif not net.contains(Vec2.from_seq(at)):
+        if c.leads:         # a lead without "to" or "restart" cannot be built at all
+            for key, at in (("to", c.leads.to), ("restart", c.leads.restart)):
+                if not net.contains(at):
                     out.append(Problem(f"creature {c.id} leads {key} a point off the roads",
                                        WARNING, ref))
     for d in world.doors.values():
@@ -163,12 +161,12 @@ def _hints(doc: MapDocument, world: World, settings: Settings) -> list[Problem]:
                                    f"through door {back}", WARNING, ref))
                 break
     reach = settings.hero.reach
-    for i in world.items.values():
-        if i.pos is not None and net.nearest_point(i.pos) is not None and \
-                net.nearest_point(i.pos).distance(i.pos) > reach:
-            out.append(Problem(f"item {i.id} lies off the roads, out of reach", WARNING,
-                               doc.find("items", i.id)))
-    known = set(ActionSystem(world, _NullBus(), settings).handlers)
+    for item in world.items.values():
+        on_road = net.nearest_point(item.pos) if item.pos is not None else None
+        if item.pos is not None and on_road is not None and on_road.distance(item.pos) > reach:
+            out.append(Problem(f"item {item.id} lies off the roads, out of reach", WARNING,
+                               doc.find("items", item.id)))
+    known = set(ActionSystem(world, EventBus(), settings).handlers)
     for a in world.actions:
         ref = doc.find("actions", a.id)
         if a.kind not in known:
@@ -188,13 +186,3 @@ def _hints(doc: MapDocument, world: World, settings: Settings) -> list[Problem]:
             out.append(Problem(f"region {r.name!r} has an empty rectangle", ERROR,
                                Ref("regions", i)))
     return out
-
-
-class _NullBus:
-    """Stands in for the event bus where nothing is published."""
-
-    def publish(self, event: object) -> None:
-        """Ignore ``event``."""
-
-    def subscribe(self, kind: type, handler: object) -> None:
-        """Ignore the subscription."""

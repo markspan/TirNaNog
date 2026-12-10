@@ -68,7 +68,10 @@ class RoadPainter:
         horizontal = abs(view.right.x) > 0.5
         span = net.interval_at(hero_pos, horizontal)
         sign = view.right.x + view.right.y          # +1 if screen-right is up the axis
-        road = None if span is None else tuple(sorted((span[0] * sign, span[1] * sign)))
+        road = None
+        if span is not None:
+            a, b = span[0] * sign, span[1] * sign
+            road = (min(a, b), max(a, b))
         sides = self._side_roads(net, view, horizontal)
         if road is not None:                    # edges first: their gaps are erased
             lo, hi = road
@@ -89,7 +92,8 @@ class RoadPainter:
         """Side roads that cross the line ``REACH`` beyond the hero's road
         (far) or ``REACH`` in front of it (near), as the original tests
         them (0x7061): the side road must run past that line."""
-        far, near = [], []
+        far: list[float] = []
+        near: list[float] = []
         for seg in net.segments:
             if seg.is_horizontal == horizontal:
                 continue

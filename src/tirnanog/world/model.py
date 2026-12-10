@@ -236,6 +236,17 @@ class Door:
         return Segment(self.pos, self.end)
 
 
+@dataclass(frozen=True)
+class Lead:
+    """What makes a Sidhe lead rather than kill (the Forest of Cern's,
+    0x83E9, 0x8414): touching a hero who carries an item tagged ``charm``,
+    it walks off to ``to`` and starts again at ``restart``."""
+
+    charm: str
+    to: Vec2
+    restart: Vec2
+
+
 @dataclass
 class Creature:
     """An inhabitant. It cannot be killed, only daunted.
@@ -270,10 +281,7 @@ class Creature:
     hunts: bool = False
     home: str = ""
     warned: bool = False        # the hero was warned of this approach
-    # The Forest of Cern's Sidhe: touching a hero who carries an item
-    # tagged ``leads["charm"]``, it walks off to ``leads["to"]`` and starts
-    # again at ``leads["restart"]`` (0x83E9, 0x8414).
-    leads: dict | None = None
+    leads: Lead | None = None   # the Forest of Cern's Sidhe (see Lead)
     leading: bool = False
     daunted_for: float = 0.0
     cooldown: float = 0.0       # time until it may strike again
@@ -455,10 +463,11 @@ class World:
                 best, best_d = a.name, d
         return best or "The Wilds"
 
-    def items_near(self, p: Vec2, radius: float) -> list[Item]:
-        """Items lying on the ground within ``radius`` of ``p``."""
-        return [i for i in self.items.values()
-                if i.pos is not None and i.pos.distance(p) <= radius]
+    def nearest_item(self, p: Vec2, radius: float) -> Item | None:
+        """The item lying on the ground nearest ``p``, within ``radius``."""
+        lying = [(i.pos.distance(p), i) for i in self.items.values() if i.pos is not None]
+        near = [(d, i) for d, i in lying if d <= radius]
+        return min(near, key=lambda pair: pair[0])[1] if near else None
 
     def creatures_near(self, p: Vec2, radius: float) -> list[Creature]:
         """Present creatures within ``radius`` of ``p``."""

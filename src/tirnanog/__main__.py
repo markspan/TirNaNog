@@ -20,7 +20,7 @@ def main() -> None:
     parser.add_argument("--combat", choices=sorted(MODELS), default="rpg",
                         help="fights with ordinary creatures: rpg (Elo-rated progression, "
                              "default) or classic (fixed odds)")
-    parser.add_argument("--start", type=lambda t: Vec2.from_seq(t.split(",")),
+    parser.add_argument("--start", type=lambda t: Vec2.from_seq([float(v) for v in t.split(",")]),
                         metavar="X,Y", help="start on the road nearest this point "
                                             "(the level editor's play from here)")
     parser.add_argument("--facing", type=Facing.parse, help="camera at the start")

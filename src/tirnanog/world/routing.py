@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import heapq
 from collections.abc import Callable
+from collections.abc import Set as AbstractSet
 
 from ..geometry import Facing, Vec2
 from .paths import PathNetwork
@@ -67,7 +68,7 @@ class RoadRouter:
         return dist
 
     def best_exit(self, net: PathNetwork, at: Vec2, target: Vec2, area: str,
-                  avoid: set[Facing] = frozenset()) -> Facing | None:
+                  avoid: AbstractSet[Facing] = frozenset()) -> Facing | None:
         """The way out of ``at`` that starts the shortest road route to
         ``target`` within ``area``, ignoring directions in ``avoid`` (such
         as doorways). None if no route exists."""

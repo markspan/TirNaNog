@@ -65,6 +65,14 @@ def glyph(mem: bytes, code: int) -> Pixels:
             for y in range(8)]
 
 
+def known_bitmap(mem: bytes, index: int) -> Pixels:
+    """Bitmap ``index``, which the game is known to hold (hero, Sidhe)."""
+    rows = bitmap(mem, index)
+    if rows is None:
+        raise ValueError(f"bitmap {index:#x} is empty: is this the right TAP?")
+    return rows
+
+
 def surface(rows: Pixels, mask: Pixels | None = None):
     """Pixels as a pygame surface: ink where set, paper where only the
     mask is set, transparent elsewhere."""
@@ -101,7 +109,7 @@ def extract(mem: bytes, out: Path) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     manifest: dict[str, dict] = {}
 
-    hero = [surface(bitmap(mem, f), bitmap(mem, mem[A.HERO_MASKS + f])) for f in HERO_FRAMES]
+    hero = [surface(known_bitmap(mem, f), bitmap(mem, mem[A.HERO_MASKS + f])) for f in HERO_FRAMES]
     s, fw, fh = sheet(hero)
     pygame.image.save(s, str(out / "hero.png"))
     idx = {f: i for i, f in enumerate(HERO_FRAMES)}
@@ -110,7 +118,7 @@ def extract(mem: bytes, out: Path) -> dict:
                                   "walk": [idx[f] for f in HERO_WALK],
                                   "thrust": [idx[HERO_THRUST]]}}
 
-    sidhe = [surface(bitmap(mem, f)) for f in SIDHE_FRAMES]
+    sidhe = [surface(known_bitmap(mem, f)) for f in SIDHE_FRAMES]
     s, fw, fh = sheet(sidhe)
     pygame.image.save(s, str(out / "sidhe.png"))
     manifest["sidhe"] = {"sheet": "sidhe.png", "frame_w": fw, "frame_h": fh,

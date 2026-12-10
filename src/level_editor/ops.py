@@ -167,6 +167,13 @@ def add_road(doc: MapDocument, points: Iterable[XY]) -> Ref | None:
     return Ref("paths", len(doc.data["paths"]) - 1)
 
 
+def _made(ref: Ref | None) -> Ref:
+    """``ref`` of a shape this module sized itself, which is never empty."""
+    if ref is None:
+        raise ValueError("a generated road or region came out empty")
+    return ref
+
+
 def _corner(fixed: list, new: list, was_horizontal: bool) -> list:
     """The corner joining ``new`` to the unmoved ``fixed`` point so that the
     piece at ``fixed`` keeps its old direction."""
@@ -178,7 +185,7 @@ def move_vertex(doc: MapDocument, ref: Ref, to: XY) -> None:
     that would turn diagonal get a corner instead."""
     with doc.edit():
         line = doc.get(ref.whole)
-        j = ref.vertex
+        j = ref.corner
         old, new = line[j], point(*to)
         before, after = line[:j], line[j + 1:]
         mid = []
@@ -197,7 +204,7 @@ def move_segment(doc: MapDocument, ref: Ref, delta: XY) -> None:
     is added (road ends simply move)."""
     with doc.edit():
         line = doc.get(ref.whole)
-        k = ref.segment
+        k = ref.piece
         a, b = line[k], line[k + 1]
         horiz = _horizontal(a, b)
         dx, dy = (0.0, delta[1]) if horiz else (delta[0], 0.0)
@@ -249,7 +256,7 @@ def delete_vertex(doc: MapDocument, ref: Ref) -> bool:
     """Remove a corner of a road if the road stays axis-aligned and at
     least one piece long. False if it cannot be removed."""
     line = doc.get(ref.whole)
-    j = ref.vertex
+    j = ref.corner
     if len(line) <= 2:
         return False
     if 0 < j < len(line) - 1 and not _aligned(line[j - 1], line[j + 1]):
@@ -671,9 +678,9 @@ def add_cave(doc: MapDocument, entry: XY, direction: str | None = None,
         y = y0 + m
         start, end = (x0 + m, y), (x0 + m + length, y)
         n = sum(1 for r in doc.data.get("regions", []) if str(r.get("name", "")).startswith("CAVE"))
-        region = add_region(doc, (x0, y0), (x0 + length + 2 * m, y0 + 2 * m),
-                            name or f"CAVE {n + 1}", {"bg": bg, "sky": 0, "ground": 8})
-        road = add_road(doc, [start, end])
+        region = _made(add_region(doc, (x0, y0), (x0 + length + 2 * m, y0 + 2 * m),
+                                  name or f"CAVE {n + 1}", {"bg": bg, "sky": 0, "ground": 8}))
+        road = _made(add_road(doc, [start, end]))
         door = add_door(doc, entry, direction, settings=settings)
         back = add_door(doc, start, "W", settings=settings)
         link(doc, door, back)
@@ -688,8 +695,8 @@ def add_interior(doc: MapDocument, name: str | None = None,
     w, h = size or settings.interior_size
     with doc.edit():
         x0, y0 = free_slot(doc, w, h, settings)
-        return add_region(doc, (x0, y0), (x0 + w, y0 + h), name,
-                         {"bg": 1, "sky": 0, "ground": 8})
+        return _made(add_region(doc, (x0, y0), (x0 + w, y0 + h), name,
+                                {"bg": 1, "sky": 0, "ground": 8}))
 
 
 # ------------------------------------------------------------ things

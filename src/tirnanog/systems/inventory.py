@@ -43,11 +43,10 @@ class InventorySystem:
         if len(hero.pockets) >= self.rules.pockets:
             self.bus.publish(Message("YOUR POCKETS ARE FULL"))
             return
-        nearby = self.world.items_near(hero.pos, self.rules.reach)
-        if not nearby:
+        item = self.world.nearest_item(hero.pos, self.rules.reach)
+        if item is None:
             self.bus.publish(Message("THERE IS NOTHING HERE"))
             return
-        item = min(nearby, key=lambda i: i.pos.distance(hero.pos))
         item.pos = None
         item = self._combine(item)
         item.holder = "hero"

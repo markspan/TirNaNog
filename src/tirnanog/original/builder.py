@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 from collections import Counter
+from typing import Any
 
 from . import addresses as A
 from .actions import (
@@ -150,10 +151,10 @@ class WorldBuilder:
                    style: dict | None = None) -> list[float]:
         """A region covering half values (u0, v0)-(u1, v1) of frame ``f``;
         returns its rectangle."""
-        r = {"name": name.upper(), "rect": self.rect(f, u0, v0, u1, v1),
-             "style": {**(style or {}), "rot": f.rot}}
-        self.world["regions"].append(r)
-        return r["rect"]
+        rect = self.rect(f, u0, v0, u1, v1)
+        self.world["regions"].append({"name": name.upper(), "rect": rect,
+                                      "style": {**(style or {}), "rot": f.rot}})
+        return rect
 
     def add_action(self, kind: str, f: Frame, zone: list[float], u: float, v: float,
                    **data) -> dict:
@@ -240,7 +241,7 @@ class WorldBuilder:
     def _door(self, did: str, n: int, e: Exit, target: list[float],
               target_facing: str | None = None) -> None:
         """The door of exit ``e`` in area ``n``, leading to ``target``."""
-        d = {"id": did, "pos": self.at(n, e.u, e.v),
+        d: dict[str, Any] = {"id": did, "pos": self.at(n, e.u, e.v),
              "direction": self.frames[n].facing(e.side), "target": target}
         if target_facing:
             d["target_facing"] = target_facing
@@ -382,7 +383,8 @@ class WorldBuilder:
     def _scenery_action(self, kind: str, n: int, u: float, v: float, bitmap: int,
                         flip: bool, treasures: dict[int, ObjectRecord]) -> None:
         """The action of a scenery item (0x768A), with what its code needs."""
-        f, data = self.frames[n], {"bitmap": bitmap, "flip": flip}
+        f = self.frames[n]
+        data: dict[str, Any] = {"bitmap": bitmap, "flip": flip}
         if kind == "treasure":
             if bitmap not in self._treasures:
                 self._treasures[bitmap] = self.add_hidden(treasures[bitmap])

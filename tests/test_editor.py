@@ -243,6 +243,18 @@ def test_a_sidhe_hunts_in_the_area_it_is_placed_in():
     assert any("no home region" in p.message for p in check(doc))
 
 
+def test_a_sidhes_lead_is_checked():
+    doc = MapDocument()
+    ref = ops.add_creature(doc, (6, 0.4), sidhe=True)
+    ops.set_field(doc, ref, "leads", {"charm": "harp", "to": [6, 40], "restart": [6, 0]})
+    found = check(doc)
+    assert any(p.severity == WARNING and "leads to a point off the roads" in p.message
+               for p in found)
+    ops.set_field(doc, ref, "leads", {"charm": "harp", "restart": [6, 0]})
+    broken = [p for p in check(doc) if p.severity == ERROR]
+    assert broken and broken[0].ref == ref           # the creature that cannot be built
+
+
 def test_renaming_an_item_renames_the_references_to_it():
     doc = doc_with([(-8, 0), (8, 0)])
     key = ops.add_item(doc, (2, 0))

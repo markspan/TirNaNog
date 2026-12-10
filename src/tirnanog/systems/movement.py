@@ -161,6 +161,7 @@ class MovementSystem:
         """Walk on to the end of the half stride, vanish for a game loop,
         then arrive on the other side."""
         hero = self.world.hero
+        assert hero.entering is not None, "only called while going through a door"
         door = self.world.doors[hero.entering]
         if hero.vanished_for > 0:
             hero.vanished_for -= dt

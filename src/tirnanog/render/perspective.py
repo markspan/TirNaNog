@@ -35,7 +35,7 @@ class Drawable:
     """Something to draw, ordered by depth (largest first when reversed)."""
 
     sort_key: float
-    draw: Callable[[pygame.Surface], None] = field(compare=False)
+    draw: Callable[[pygame.Surface], object] = field(compare=False)
 
 
 class PerspectiveRenderer:
@@ -116,7 +116,7 @@ class PerspectiveRenderer:
                 return
             img = self.sprites.get(name, frame, pr.scale * scale, flip)
             rect = img.get_rect(midbottom=(round(pr.x), round(pr.y)))
-            out.append(Drawable(pr.depth + bias, lambda s, i=img, r=rect: s.blit(i, r)))
+            out.append(Drawable(pr.depth + bias, lambda s: s.blit(img, rect)))
 
         for p in world.props:
             sprite_at(p.pos, p.kind, scale=p.scale)

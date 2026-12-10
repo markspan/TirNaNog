@@ -128,7 +128,7 @@ class Panel:
 
     def handle_key(self, event: pygame.event.Event, doc: MapDocument, ref: Ref | None) -> bool:
         """Feed a key to the field being typed in. True if it was taken."""
-        if self.input is None or ref is None:
+        if self.input is None or self.editing is None or ref is None:
             return False
         result = self.input.handle(event)
         if result == "cancel":
@@ -204,12 +204,13 @@ class Panel:
         rec = doc.get(ref) if ref is not None else None
         clip = surf.get_clip()
         surf.set_clip(pygame.Rect(r.x, y, r.w, split - y - 4))
-        if rec is not None and ref.kind == "paths":
-            y = self._draw_road(surf, doc, ref, x, y, w)
-        elif rec is not None and ref.kind == "altar":
-            surf.blit(self.text(f"at {format_value('vec', rec)}", COLORS["text"]), (x, y))
-        elif rec is not None:
-            y = self._draw_fields(surf, ref.kind, rec, x, y - self.scroll * self.line, w)
+        if ref is not None and rec is not None:
+            if ref.kind == "paths":
+                y = self._draw_road(surf, doc, ref, x, y, w)
+            elif ref.kind == "altar":
+                surf.blit(self.text(f"at {format_value('vec', rec)}", COLORS["text"]), (x, y))
+            else:
+                y = self._draw_fields(surf, ref.kind, rec, x, y - self.scroll * self.line, w)
         elif choices:
             options, current = choices
             for opt in options:
@@ -243,7 +244,8 @@ class Panel:
         for field in fields_for(kind, rec):
             row = pygame.Rect(x, y, w, self.line)
             has = field.name in rec
-            if self.editing is not None and self.editing.name == field.name:
+            if self.input is not None and self.editing is not None \
+                    and self.editing.name == field.name:
                 surf.fill(COLORS["edit"], row)
                 value = self.input.text + "|"
                 color = COLORS["title"]

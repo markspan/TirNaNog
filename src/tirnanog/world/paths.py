@@ -148,9 +148,9 @@ class PathNetwork:
         self._segments: tuple[Segment, ...] = tuple(segments)
         for s in self._segments:
             if s.is_horizontal:
-                rows[_key(s.a.y)].append(tuple(sorted((s.a.x, s.b.x))))
+                rows[_key(s.a.y)].append((min(s.a.x, s.b.x), max(s.a.x, s.b.x)))
             else:
-                cols[_key(s.a.x)].append(tuple(sorted((s.a.y, s.b.y))))
+                cols[_key(s.a.x)].append((min(s.a.y, s.b.y), max(s.a.y, s.b.y)))
         # rows: y -> intervals in x; cols: x -> intervals in y
         self._rows = {k: _merge(v) for k, v in rows.items()}
         self._cols = {k: _merge(v) for k, v in cols.items()}

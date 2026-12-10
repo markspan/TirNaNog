@@ -255,7 +255,8 @@ def read_objects(mem: Memory, slot: int) -> list[ObjectRecord]:
     if not first <= slot < last:
         return []
     lo, hi = A.OBJECT_RECORDS
-    out, a, seen = [], mem.w(slot), set()
+    out: list[ObjectRecord] = []
+    a, seen = mem.w(slot), set()
     while lo <= a < hi and a not in seen and len(out) < 64:
         seen.add(a)
         v, u, gfx, attr = mem.bytes(a, 4)

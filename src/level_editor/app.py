@@ -381,10 +381,13 @@ class EditorApp:
 
     def _prompt_key(self, event: pygame.event.Event) -> None:
         """Typing into the status-bar question."""
-        result = self.prompt.input.handle(event)
+        prompt = self.prompt
+        if prompt is None:
+            return
+        result = prompt.input.handle(event)
         if result is None:
             return
-        prompt, self.prompt = self.prompt, None
+        self.prompt = None
         pygame.key.stop_text_input()
         self.quit_asked = False
         if result == "commit":

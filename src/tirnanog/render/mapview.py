@@ -133,7 +133,7 @@ class MapView:
         self.font = font
         self.settings = settings
         self.reveal_all = settings.reveal_all   # show everything, seen or not
-        self._places: tuple[int, list[Place]] | None = None
+        self._places: tuple[tuple[int, int], list[Place]] | None = None
         self._cache: tuple[tuple, pygame.Surface, _Fit, set] | None = None
 
     def place_of(self, world: World) -> Place | None:
