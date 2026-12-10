@@ -16,6 +16,7 @@ from .memory import Memory
 
 SCAN_LIMIT = 200            # safety cap on records read from one table
 TABLE_END = 0xFF            # a road table ends at an axis byte of 0xFF
+BORDER_VALUES = (0, 255)    # road ends on the area border
 
 # Exit types ([4] & 0x0F) and flags ([4] & 0xF0).
 EXIT_AREA_DOOR = 0          # a door into another area
@@ -178,6 +179,37 @@ def read_roads(mem: Memory, a: int, area: int) -> list[Road]:
     return out
 
 
+JUNCTION_MARGIN = 2         # half values a road table extends past a crossing
+
+
+def meet_at_junctions(roads: list[Road], crossing: list[Road]) -> list[Road]:
+    """Trim road ends that overshoot the road they meet.
+
+    The original's road tables store every extent with a margin of
+    :data:`JUNCTION_MARGIN` half values: a road joining a crossing road at
+    u = 17 runs from 15, one ending at u = 77 runs to 79 (478 of the TAP's
+    road ends sit exactly that far past a crossing axis). Taken literally,
+    every corner and T-junction grows a stub, the hero walks past the
+    junction before he can turn, and the map shows roads poking through.
+    An end that lies exactly the margin beyond a road crossing this one is
+    moved onto that road's axis. Border ends (0, 255) and dead ends are
+    left alone: no crossing road says where they should stop.
+    """
+    out = []
+    for r in roads:
+        def meets(axis: int) -> bool:
+            return any(c.axis == axis and min(c.start, c.end) <= r.axis <= max(c.start, c.end)
+                       for c in crossing)
+        start, end = r.start, r.end
+        lo, hi = (start, end) if start <= end else (end, start)
+        if lo not in BORDER_VALUES and meets(lo + JUNCTION_MARGIN):
+            lo += JUNCTION_MARGIN
+        if hi not in BORDER_VALUES and meets(hi - JUNCTION_MARGIN):
+            hi -= JUNCTION_MARGIN
+        out.append(Road(r.axis, lo, hi) if start <= end else Road(r.axis, hi, lo))
+    return out
+
+
 def read_area(mem: Memory, n: int) -> Area:
     """Area record ``n`` (1-based) with its roads."""
     a = A.AREA_TABLE + A.AREA_SIZE * (n - 1)
@@ -194,9 +226,18 @@ def read_area(mem: Memory, n: int) -> Area:
         sky=mem.b(a + A.AREA_SKY),
         ground=mem.b(a + A.AREA_GROUND),
         neighbours=mem.bytes(a + A.AREA_NEIGHBOURS, 4),
-        ew=read_roads(mem, mem.w(a + A.AREA_EW_ROADS), n),
-        ns=read_roads(mem, mem.w(a + A.AREA_NS_ROADS), n),
+        **_roads(mem, a, n),
     )
+
+
+def _roads(mem: Memory, a: int, n: int) -> dict[str, list[Road]]:
+    """Area ``n``'s east-west and north-south roads, ends meeting at junctions.
+
+    Both lists are trimmed against the *untrimmed* other list, so the
+    result does not depend on which direction is processed first."""
+    ew = read_roads(mem, mem.w(a + A.AREA_EW_ROADS), n)
+    ns = read_roads(mem, mem.w(a + A.AREA_NS_ROADS), n)
+    return {"ew": meet_at_junctions(ew, ns), "ns": meet_at_junctions(ns, ew)}
 
 
 def read_areas(mem: Memory) -> dict[int, Area]:

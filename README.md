@@ -267,3 +267,23 @@ copyrighted, so do not commit or distribute them in this repo.
 * The shade bar is a visible version of an internal state the original kept hidden.
 * The bundled demo map, regions and puzzles were invented for this project.
   The original layout is only ever read from your own TAP at runtime.
+
+
+### Getting the TAP
+
+The original game is not included. Download the ZX Spectrum release from
+World of Spectrum: <https://worldofspectrum.net/item/0005292/>. Take the TAP
+download, unzip it and put `TIRNANOG.TAP` in the repository root (or in
+`.tnn_cache/`; both are git-ignored). Copyright in the original remains with
+its rights holders; the tools only read your copy at runtime.
+
+Then extract the world and graphics and play the original map:
+
+```bash
+python tools/extract_world.py TIRNANOG.TAP
+python tools/extract_gfx.py TIRNANOG.TAP
+python -m tirnanog --map .tnn_cache/original_world.json --assets .tnn_cache/assets
+```
+
+On Windows `cmd.exe`, don't copy trailing `# ...` comments from the examples
+in this README: cmd treats `#` as an argument and `>` as a redirect.
