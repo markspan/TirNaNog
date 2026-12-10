@@ -91,6 +91,7 @@ def with_overhang(segments: Iterable[Segment],
     segs = list(segments)
 
     def meets_crossing(p: Vec2, horizontal: bool) -> bool:
+        """True if ``p`` lies on a segment crossing a ``horizontal`` one."""
         for c in segs:
             if c.is_horizontal == horizontal:
                 continue

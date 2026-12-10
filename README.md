@@ -10,7 +10,12 @@ map of its own and placeholder art.
 pip install -e .[dev]
 python -m tirnanog                 # or: tirnanog --seed 1 --assets ./assets
 pytest                             # headless; includes a scripted full playthrough
+ruff check . && mypy               # lint and type checks (settings in pyproject.toml)
 ```
+
+The hero walks at twice the original's speed (`HeroRules.speed`);
+`config.ORIGINAL_TIMING` restores the original's map unit per game loop, and
+the tests that measure the original's timing run with it.
 
 ## Controls (rebind in `config.KeyBindings`)
 
@@ -34,13 +39,15 @@ src/tirnanog/
   game.py            Simulation (headless rules) + App (window and loop): start here
   config.py          every tunable number, grouped: Display, Audio, HeroRules, SidheRules, ...
   geometry.py        Vec2, Facing (compass + rotation). Pure, no pygame.
+  grouping.py        union-find: which roads or areas hang together
   events.py          EventBus + event dataclasses (systems never call each other)
   audio.py           the original's beeper sounds, played on events
   input.py           Actions, key bindings, pygame events -> InputState
   save.py            JSON snapshot of mutable state (numbered versions)
   world/
     model.py         passive state: Hero, Creature, Item, Door, Scenery, Region, World
-    paths.py         PathNetwork: merged axis-aligned intervals, nodes, node graph
+    paths.py         PathNetwork: merged axis-aligned intervals, nodes, node graph,
+                     straight-way tests and the node-to-node walk all walkers share
     routing.py       RoadRouter: shortest road routes within an area
     loader.py        JSON map -> World, one parser per kind of thing
     validate.py      consistency checks when a map loads

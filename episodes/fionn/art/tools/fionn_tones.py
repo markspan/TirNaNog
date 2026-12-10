@@ -113,7 +113,8 @@ def reduce(tone: np.ndarray, boundary: np.ndarray, x_centre: float) -> np.ndarra
     box_w = FRAME_W / s
     x0 = round(x_centre - box_w / 2)
 
-    def crop(m):
+    def crop(m: np.ndarray) -> np.ndarray:
+        """The figure's box out of mask ``m``, padded so it never runs off."""
         m = np.pad(m, ((0, 0), (200, 200)))
         return m[TOP:FEET, x0 + 200:x0 + 200 + round(box_w)].astype(np.float32)
 

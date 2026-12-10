@@ -310,6 +310,8 @@ class _Fit:
 
     def __init__(self, box: list[float], size: tuple[int, int], margin: int,
                  max_scale: float) -> None:
+        """Fit ``box`` with ``margin`` pixels to spare, at most ``max_scale``
+        pixels per world unit."""
         x0, y0, x1, y1 = box
         w, h = size
         self.scale = min((w - 2 * margin) / max(x1 - x0, 1e-6),
