@@ -70,6 +70,7 @@ class ActionSystem:
         self.bus = bus
         self.loop = settings.loop_time
         self._due = 0.0
+        self._last_hero: Vec2 | None = None     # hero position at the previous loop
         self.handlers: dict[str, Handler] = {
             "oracle": self._oracle, "weed": self._weed, "face": self._face,
             "waterfall": self._waterfall, "treasure": self._treasure,
@@ -95,6 +96,7 @@ class ActionSystem:
                 self.handlers[a.kind](a)
             elif a.state:
                 self._forget(a)
+        self._last_hero = self.world.hero.pos
 
     def _in_view(self, a: Action) -> bool:
         """Scenery actions exist only while their column is drawn: from 2
@@ -125,10 +127,31 @@ class ActionSystem:
             a.offset(at, axis) if at is not None else 0)))
 
     def _hero_at(self, a: Action, where: list[float]) -> bool:
-        """True if the hero stands on map unit ``where`` (along the action's
-        east-west axis), as the original's equality tests."""
-        target = a.offset(Vec2.from_seq(where))
-        return round(a.offset(self.world.hero.pos)) == round(target)
+        """True if the hero reached map unit ``where`` (along the action's
+        east-west axis) in this game loop, as the original's equality tests."""
+        target = round(a.offset(Vec2.from_seq(where)))
+        return self._reached(lambda p: round(a.offset(p)), target, a)
+
+    def _reached_distance(self, a: Action, distance: int) -> bool:
+        """True if the hero came to ``distance`` whole map units from the
+        action (east-west) in this game loop."""
+        return self._reached(lambda p: abs(round(a.offset(p))), distance, a)
+
+    def _reached(self, measure: Callable[[Vec2], int], target: int, a: Action) -> bool:
+        """True if ``measure`` of the hero's position hit ``target`` this loop.
+
+        The original tests equality, which works because its hero moves one
+        map unit a loop. A faster hero (``HeroRules.speed``) can step over
+        the spot, so the units passed since the previous loop count too, as
+        long as he stayed on the same road line."""
+        now = measure(self.world.hero.pos)
+        last = self._last_hero
+        if last is None or round(a.offset(last, 0)) != round(a.offset(self.world.hero.pos, 0)):
+            return now == target
+        before = measure(last)
+        if before == now:
+            return now == target
+        return target != before and min(before, now) <= target <= max(before, now)
 
     def _draw(self, a: Action, bitmap: int, row: int, at: Vec2 | None = None,
               flip: bool = False) -> None:
@@ -203,7 +226,7 @@ class ActionSystem:
                 bitmap = target
             elif bitmap != target:
                 bitmap += 1 if target > bitmap else -1
-        if self.world.hero.trap == 0 and bitmap != 0x5F and d == 5:
+        if self.world.hero.trap == 0 and bitmap != 0x5F and self._reached_distance(a, 5):
             self._trap()
         s["bitmap"], s["seen"] = bitmap, True
         self._draw(a, bitmap, 0x10 if bitmap < 0x61 else 0x18 if bitmap < 0x63 else 0x20)

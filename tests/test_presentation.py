@@ -10,7 +10,7 @@ import pytest
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
 from tirnanog.audio import DROP, PICK_UP, WARNING, square_wave
-from tirnanog.config import DEFAULT
+from tirnanog.config import DEFAULT, ORIGINAL_TIMING
 from tirnanog.events import SidheWarning
 from tirnanog.geometry import Facing, Vec2
 from tirnanog.render.hud import compass_layout
@@ -99,7 +99,7 @@ def test_the_map_knows_only_what_has_been_on_screen():
                          "doors": [{"id": "d", "pos": [10, 0], "direction": "E", "target": [100, 0]},
                                    {"id": "h", "pos": [-10, 0], "direction": "W",
                                     "target": [100, 0], "visible": False}]})
-    sim = Simulation(w, seed=0)
+    sim = Simulation(w, seed=0, settings=ORIGINAL_TIMING)
     sim.step(0.02, InputState())
     assert grid(Vec2(4, 0)) in w.seen_roads and grid(Vec2(-4, 0)) in w.seen_roads
     assert grid(Vec2(5, 0)) not in w.seen_roads                   # off the screen
@@ -149,7 +149,7 @@ def test_road_seen_while_walking_is_added_to_the_map_as_a_redraw_would_show_it()
     w = world_from_dict({"gateway": {"pos": [0, 0], "facing": "N"},
                          "paths": [[[-10, 0], [20, 0]], [[5, -5], [5, 5]], [[12, 0], [12, 6]]],
                          "regions": [{"name": "OUT", "rect": [-11, -6, 21, 7]}]})
-    sim, live = Simulation(w, seed=0), MapView(BitmapFont())
+    sim, live = Simulation(w, seed=0, settings=ORIGINAL_TIMING), MapView(BitmapFont())
     surf = pygame.Surface((240, 160))
     for _ in range(400):
         sim.step(0.02, InputState(held={Action.WALK_RIGHT}))

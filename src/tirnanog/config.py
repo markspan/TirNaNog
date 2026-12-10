@@ -21,7 +21,11 @@ map units), times are seconds, speeds are world units per second.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+
+ORIGINAL_SPEED = 12.5 / 8
+"""The original hero's walking speed: a map unit every game loop of 4 TV
+frames, 12.5 map units a second (measured under emulation)."""
 
 
 @dataclass(frozen=True)
@@ -83,8 +87,7 @@ class Perspective:
 class HeroRules:
     """How the hero moves, carries and recovers."""
 
-    speed: float = 25.0 / 8     # as the original: a map unit every 4 TV frames
-                                # (12.5 a second, measured under emulation)
+    speed: float = 2 * ORIGINAL_SPEED   # twice the original, Mark's choice
     reach: float = 0.9          # radius for picking up and thrusting
     pockets: int = 4            # the original's carrying limit
     shade_regen: float = 0.02   # shade regained per second (full shade is 1.0)
@@ -186,3 +189,8 @@ class Settings:
 
 
 DEFAULT = Settings()
+"""The settings the game plays with."""
+
+ORIGINAL_TIMING = replace(DEFAULT, hero=replace(DEFAULT.hero, speed=ORIGINAL_SPEED))
+""":data:`DEFAULT` with the original's walking speed: a map unit a game
+loop, the timing the original's per-loop tests were written for."""

@@ -4,10 +4,11 @@ digging, the Altar of the Seal, cave faces, the torc and the oracle."""
 from __future__ import annotations
 
 import os
+from dataclasses import replace
 
 os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
 
-from tirnanog.config import DEFAULT
+from tirnanog.config import DEFAULT, ORIGINAL_SPEED, ORIGINAL_TIMING
 from tirnanog.events import Message
 from tirnanog.game import Simulation
 from tirnanog.geometry import Facing, Vec2
@@ -20,12 +21,13 @@ COMPASS = ["N", "E", "S", "W"]
 ZONE = [-1, -1, 30, 1]
 
 
-def make(actions, items=(), **extra) -> tuple[Simulation, list[str]]:
-    """A road along y = 0 from 0 to 30, the gateway at 0."""
+def make(actions, items=(), settings=ORIGINAL_TIMING, **extra) -> tuple[Simulation, list[str]]:
+    """A road along y = 0 from 0 to 30, the gateway at 0, played at the
+    original's walking speed unless ``settings`` says otherwise."""
     data = {"gateway": {"pos": [0, 0], "facing": "N"}, "paths": [[[0, 0], [30, 0]]],
             "regions": [{"name": "PLAIN", "rect": [-1, -1, 31, 1]}],
             "items": list(items), "actions": actions, **extra}
-    sim = Simulation(world_from_dict(data), seed=0)
+    sim = Simulation(world_from_dict(data), seed=0, settings=settings)
     said: list[str] = []
     sim.bus.subscribe(Message, lambda m: said.append(m.text))
     return sim, said
@@ -244,3 +246,17 @@ def test_an_oracle_object_dropped_in_the_oracles_area_speaks_and_is_gone():
     assert "A STONE SPEAKS" not in said                 # kept for the oracle
     sim.handle(Action.DROP)
     assert said[-1] == "A STONE SPEAKS" and sim.world.items["quartz"].pos is None
+
+
+def test_a_fast_hero_cannot_step_over_a_trap_spot():
+    """At twice the original speed the hero moves two map units a loop;
+    the spot tests must still see him pass the wight's bars and the weed."""
+    fast = replace(ORIGINAL_TIMING, hero=replace(ORIGINAL_TIMING.hero, speed=2 * ORIGINAL_SPEED))
+    sim, _ = make([WIGHT], [STICK], settings=fast)
+    hero = sim.world.hero
+    hero.pos = Vec2(1, 0)
+    sim.handle(Action.PICK_UP)
+    walk(sim, 13)
+    wait(sim, 6 * LOOP)
+    walk(sim, 5)
+    assert hero.trap >= TRAPPED
