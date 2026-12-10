@@ -83,7 +83,7 @@ class Perspective:
 class HeroRules:
     """How the hero moves, carries and recovers."""
 
-    speed: float = 12.5 / 8     # as the original: a map unit every 4 TV frames
+    speed: float = 25.0 / 8     # as the original: a map unit every 4 TV frames
                                 # (12.5 a second, measured under emulation)
     reach: float = 0.9          # radius for picking up and thrusting
     pockets: int = 4            # the original's carrying limit
